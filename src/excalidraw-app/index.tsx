@@ -24,6 +24,7 @@ import { t } from "../i18n";
 import { AIDiagramDialog } from "./components/AIDiagramDialog";
 import { EditorCommandDialog } from "./components/EditorCommandDialog";
 import { CloudWorkspaceDialog } from "./components/CloudWorkspaceDialog";
+import { ScenePresentation } from "./components/ScenePresentation";
 import {
   Excalidraw,
   defaultLang,
@@ -350,6 +351,7 @@ const ExcalidrawWrapper = () => {
     "commands" | "search" | null
   >(null);
   const [cloudWorkspaceOpen, setCloudWorkspaceOpen] = useState(false);
+  const [presentationOpen, setPresentationOpen] = useState(false);
   const [isCollaborating] = useAtomWithInitialValue(isCollaboratingAtom, () => {
     return isCollaborationLink(window.location.href);
   });
@@ -824,6 +826,7 @@ const ExcalidrawWrapper = () => {
           onSearchClick={() => setEditorDialogMode("search")}
           onCommandPaletteClick={() => setEditorDialogMode("commands")}
           onCloudWorkspaceClick={() => setCloudWorkspaceOpen(true)}
+          onPresentationClick={() => setPresentationOpen(true)}
         />
         <AppWelcomeScreen setCollabDialogShown={setCollabDialogShown} />
         <AppFooter />
@@ -846,6 +849,12 @@ const ExcalidrawWrapper = () => {
         isOpen={cloudWorkspaceOpen}
         onClose={() => setCloudWorkspaceOpen(false)}
         excalidrawAPI={excalidrawAPI || null}
+      />
+      <ScenePresentation
+        isOpen={presentationOpen}
+        onClose={() => setPresentationOpen(false)}
+        excalidrawAPI={excalidrawAPI || null}
+        isCollaborating={isCollaborating}
       />
       {errorMessage && (
         <ErrorDialog

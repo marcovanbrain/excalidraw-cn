@@ -1,0 +1,74 @@
+.ScenePresentation {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  pointer-events: none;
+
+  &__exit,
+  &__controls {
+    position: absolute;
+    pointer-events: auto;
+    box-shadow: 0 2px 12px rgb(0 0 0 / 18%);
+  }
+
+  &__exit {
+    top: 1rem;
+    right: 1rem;
+  }
+
+  &__controls {
+    bottom: 1rem;
+    left: 50%;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem;
+    border: 1px solid var(--color-gray-20);
+    border-radius: 0.75rem;
+    background: var(--island-bg-color);
+    color: var(--text-primary-color);
+    transform: translateX(-50%);
+
+    span {
+      max-width: min(55vw, 28rem);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+}
+
+.ScenePresentationDialog {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+
+  p {
+    margin: 0;
+  }
+
+  &__list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    max-height: 45vh;
+    overflow: auto;
+
+    label {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+  }
+
+  &__start {
+    align-self: flex-end;
+    border-color: #6965db;
+    background: #6965db;
+    color: #fff;
+  }
+
+  &__error {
+    color: #c92a2a;
+  }
+}

@@ -529,6 +529,17 @@
     "searchPrompt": "Digite uma palavra ou frase para buscar na cena atual.",
     "noSearchResults": "Nenhum texto correspondente foi encontrado."
   },
+  "presentation": {
+    "menu": "Apresentar cenas",
+    "title": "Apresentação de cenas",
+    "description": "Escolha as cenas locais para apresentar em sequência. Use as setas para navegar e Esc para encerrar.",
+    "selectScene": "Selecione pelo menos uma cena para apresentar.",
+    "collabWarning": "Encerre a colaboração ao vivo antes de iniciar uma apresentação.",
+    "start": "Iniciar apresentação",
+    "exit": "Sair da apresentação",
+    "previous": "Cena anterior",
+    "next": "Próxima cena"
+  },
   "aiDiagram": {
     "open": "Criar diagrama com IA",
     "title": "Criar diagrama com IA",

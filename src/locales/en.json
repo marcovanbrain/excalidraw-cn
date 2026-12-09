@@ -534,6 +534,17 @@
     "searchPrompt": "Type a word or phrase to find it in the current scene.",
     "noSearchResults": "No matching text was found."
   },
+  "presentation": {
+    "menu": "Present scenes",
+    "title": "Scene presentation",
+    "description": "Choose local scenes to present in sequence. Use the arrow keys to move between scenes and Escape to finish.",
+    "selectScene": "Select at least one scene to present.",
+    "collabWarning": "End live collaboration before starting a presentation.",
+    "start": "Start presentation",
+    "exit": "Exit presentation",
+    "previous": "Previous scene",
+    "next": "Next scene"
+  },
   "aiDiagram": {
     "open": "Create diagram with AI",
     "title": "Create a diagram with AI",
