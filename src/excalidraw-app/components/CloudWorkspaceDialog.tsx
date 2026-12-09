@@ -3,7 +3,7 @@ import { copyTextToSystemClipboard } from "../../clipboard";
 import { Dialog } from "../../components/Dialog";
 import { ExcalidrawImperativeAPI } from "../../types";
 import { t } from "../../i18n";
-import { getContainerIdFromStorage } from "../data/localStorage";
+import { getContainerNameFromStorage } from "../data/localStorage";
 import { CloudCommentsPanel } from "./CloudCommentsPanel";
 import {
   CloudSceneMetadata,
@@ -35,7 +35,8 @@ import "./CloudWorkspaceDialog.scss";
 
 const ACTIVE_SCENE_KEY = "excalidraw_cloud_active_scene";
 const ACTIVE_SCENE_OWNER_KEY = "excalidraw_cloud_active_scene_owner";
-const ACTIVE_SCENE_CONTAINER_KEY = "excalidraw_cloud_active_scene_container";
+const ACTIVE_SCENE_CONTAINER_KEY =
+  "excalidraw_cloud_active_scene_container_name";
 
 type CloudUser = { uid: string; email: string | null };
 type CloudFolder = { id: string; name: string };
@@ -196,7 +197,7 @@ export const CloudWorkspaceDialog = ({
       localStorage.setItem(ACTIVE_SCENE_OWNER_KEY, user.uid);
       localStorage.setItem(
         ACTIVE_SCENE_CONTAINER_KEY,
-        getContainerIdFromStorage() || "",
+        getContainerNameFromStorage(),
       );
       setActiveSceneId(saved.id);
       await refreshScenes();
@@ -217,7 +218,7 @@ export const CloudWorkspaceDialog = ({
       localStorage.setItem(ACTIVE_SCENE_OWNER_KEY, user.uid);
       localStorage.setItem(
         ACTIVE_SCENE_CONTAINER_KEY,
-        getContainerIdFromStorage() || "",
+        getContainerNameFromStorage(),
       );
       setActiveSceneId(scene.id);
       setNotice(t("cloudWorkspace.loaded"));

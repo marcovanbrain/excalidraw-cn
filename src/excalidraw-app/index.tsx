@@ -65,7 +65,6 @@ import {
 } from "./data";
 import {
   getContainerNameFromStorage,
-  getContainerIdFromStorage,
   getLibraryItemsFromStorage,
   importFromLocalStorage,
   importUsernameFromLocalStorage,
@@ -161,8 +160,8 @@ const initializeScene = async (opts: {
           currentCloudUserId,
         );
         localStorage.setItem(
-          "excalidraw_cloud_active_scene_container",
-          getContainerIdFromStorage() || "",
+          "excalidraw_cloud_active_scene_container_name",
+          getContainerNameFromStorage(),
         );
       }
       opts.excalidrawAPI.resetScene();
@@ -638,12 +637,12 @@ const ExcalidrawWrapper = () => {
       "excalidraw_cloud_active_scene_owner",
     );
     const activeCloudContainerId = localStorage.getItem(
-      "excalidraw_cloud_active_scene_container",
+      "excalidraw_cloud_active_scene_container_name",
     );
     if (
       activeCloudSceneId &&
       activeCloudOwnerUid &&
-      activeCloudContainerId === (getContainerIdFromStorage() || "") &&
+      activeCloudContainerId === getContainerNameFromStorage() &&
       !appState.viewModeEnabled &&
       !collabAPI?.isCollaborating()
     ) {
