@@ -65,6 +65,7 @@ import {
 } from "./data";
 import {
   getContainerNameFromStorage,
+  getContainerIdFromStorage,
   getLibraryItemsFromStorage,
   importFromLocalStorage,
   importUsernameFromLocalStorage,
@@ -80,7 +81,12 @@ import { updateStaleImageStatuses } from "./data/FileManager";
 import { newElementWith } from "../element/mutateElement";
 import { isInitializedImageElement } from "../element/typeChecks";
 import { loadFilesFromFirebase } from "./data/firebase";
-import { loadCloudScene } from "./data/cloudScenes";
+import {
+  autoSaveCloudScene,
+  getCloudUserId,
+  loadCloudScene,
+  storeCloudSceneKey,
+} from "./data/cloudScenes";
 import { LocalData } from "./data/LocalData";
 import { saveLibraryItemsToStorage } from "./data/libraryStorage";
 import { isBrowserStorageStateNewer } from "./data/tabSync";
@@ -144,6 +150,25 @@ const initializeScene = async (opts: {
         cloudSceneMatch[1],
         cloudSceneMatch[2],
       );
+      const currentCloudUserId = await getCloudUserId();
+      const currentRole = currentCloudUserId
+        ? metadata.members?.[currentCloudUserId]
+        : null;
+      if (
+        currentCloudUserId &&
+        (metadata.ownerUid === currentCloudUserId || currentRole === "edit")
+      ) {
+        storeCloudSceneKey(currentCloudUserId, metadata.id, cloudSceneMatch[2]);
+        localStorage.setItem("excalidraw_cloud_active_scene", metadata.id);
+        localStorage.setItem(
+          "excalidraw_cloud_active_scene_owner",
+          currentCloudUserId,
+        );
+        localStorage.setItem(
+          "excalidraw_cloud_active_scene_container",
+          getContainerIdFromStorage() || "",
+        );
+      }
       opts.excalidrawAPI.resetScene();
       opts.excalidrawAPI.addFiles(Object.values(payload.files));
       return {
@@ -152,9 +177,12 @@ const initializeScene = async (opts: {
           appState: {
             ...payload.appState,
             viewModeEnabled:
-              metadata.publicRead ||
-              searchParams.get("view") === "1" ||
-              searchParams.get("embed") === "1",
+              currentRole === "edit"
+                ? false
+                : metadata.publicRead ||
+                  currentRole === "view" ||
+                  searchParams.get("view") === "1" ||
+                  searchParams.get("embed") === "1",
             selectedElementIds: {},
             isLoading: false,
           },
@@ -293,6 +321,8 @@ const ExcalidrawWrapper = () => {
   const initialStatePromiseRef = useRef<{
     promise: ResolvablePromise<ExcalidrawInitialDataState | null>;
   }>({ promise: null! });
+  const cloudSaveTimerRef = useRef<number | null>(null);
+  const cloudSaveFailureRef = useRef(false);
   if (!initialStatePromiseRef.current.promise) {
     initialStatePromiseRef.current.promise =
       resolvablePromise<ExcalidrawInitialDataState | null>();
@@ -305,6 +335,15 @@ const ExcalidrawWrapper = () => {
       trackEvent("load", "version", getVersion());
     }, VERSION_TIMEOUT);
   }, []);
+
+  useEffect(
+    () => () => {
+      if (cloudSaveTimerRef.current !== null) {
+        window.clearTimeout(cloudSaveTimerRef.current);
+      }
+    },
+    [],
+  );
 
   const [excalidrawAPI, excalidrawRefCallback] =
     useCallbackRefState<ExcalidrawImperativeAPI>();
@@ -595,6 +634,51 @@ const ExcalidrawWrapper = () => {
     }
 
     setTheme(appState.theme);
+
+    const activeCloudSceneId = localStorage.getItem(
+      "excalidraw_cloud_active_scene",
+    );
+    const activeCloudOwnerUid = localStorage.getItem(
+      "excalidraw_cloud_active_scene_owner",
+    );
+    const activeCloudContainerId = localStorage.getItem(
+      "excalidraw_cloud_active_scene_container",
+    );
+    if (
+      activeCloudSceneId &&
+      activeCloudOwnerUid &&
+      activeCloudContainerId === (getContainerIdFromStorage() || "") &&
+      !appState.viewModeEnabled &&
+      !collabAPI?.isCollaborating()
+    ) {
+      if (cloudSaveTimerRef.current !== null) {
+        window.clearTimeout(cloudSaveTimerRef.current);
+      }
+      cloudSaveTimerRef.current = window.setTimeout(() => {
+        autoSaveCloudScene(activeCloudOwnerUid, activeCloudSceneId, {
+          elements,
+          files,
+          appState: {
+            name: appState.name,
+            theme: appState.theme,
+            viewBackgroundColor: appState.viewBackgroundColor,
+          },
+        })
+          .then(() => {
+            cloudSaveFailureRef.current = false;
+          })
+          .catch((error) => {
+            if (!cloudSaveFailureRef.current) {
+              cloudSaveFailureRef.current = true;
+              setErrorMessage(
+                error instanceof Error
+                  ? error.message
+                  : t("cloudWorkspace.autoSaveFailed"),
+              );
+            }
+          });
+      }, 1200);
+    }
 
     // this check is redundant, but since this is a hot path, it's best
     // not to evaludate the nested expression every time

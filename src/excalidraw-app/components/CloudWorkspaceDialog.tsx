@@ -3,6 +3,7 @@ import { copyTextToSystemClipboard } from "../../clipboard";
 import { Dialog } from "../../components/Dialog";
 import { ExcalidrawImperativeAPI } from "../../types";
 import { t } from "../../i18n";
+import { getContainerIdFromStorage } from "../data/localStorage";
 import {
   CloudSceneMetadata,
   createCloudAccount,
@@ -10,6 +11,7 @@ import {
   createCloudScene,
   deleteCloudScene,
   getStoredCloudSceneKey,
+  makeCloudMemberLink,
   listCloudFolders,
   listCloudScenes,
   loadCloudSceneIntoCanvas,
@@ -25,6 +27,8 @@ import {
 import "./CloudWorkspaceDialog.scss";
 
 const ACTIVE_SCENE_KEY = "excalidraw_cloud_active_scene";
+const ACTIVE_SCENE_OWNER_KEY = "excalidraw_cloud_active_scene_owner";
+const ACTIVE_SCENE_CONTAINER_KEY = "excalidraw_cloud_active_scene_container";
 
 type CloudUser = { uid: string; email: string | null };
 type CloudFolder = { id: string; name: string };
@@ -164,6 +168,11 @@ export const CloudWorkspaceDialog = ({
         excalidrawAPI,
       );
       localStorage.setItem(ACTIVE_SCENE_KEY, saved.id);
+      localStorage.setItem(ACTIVE_SCENE_OWNER_KEY, user.uid);
+      localStorage.setItem(
+        ACTIVE_SCENE_CONTAINER_KEY,
+        getContainerIdFromStorage() || "",
+      );
       setActiveSceneId(saved.id);
       await refreshScenes();
       setNotice(t("cloudWorkspace.saved"));
@@ -180,6 +189,11 @@ export const CloudWorkspaceDialog = ({
       }
       await loadCloudSceneIntoCanvas(excalidrawAPI, scene.id, key);
       localStorage.setItem(ACTIVE_SCENE_KEY, scene.id);
+      localStorage.setItem(ACTIVE_SCENE_OWNER_KEY, user.uid);
+      localStorage.setItem(
+        ACTIVE_SCENE_CONTAINER_KEY,
+        getContainerIdFromStorage() || "",
+      );
       setActiveSceneId(scene.id);
       setNotice(t("cloudWorkspace.loaded"));
       onClose();
@@ -266,6 +280,10 @@ export const CloudWorkspaceDialog = ({
       }
       await setCloudSceneMember(user.uid, scene.id, targetUid, role);
       setMemberUid("");
+      if (role) {
+        const link = await makeCloudMemberLink(scene.id, targetUid);
+        await copyTextToSystemClipboard(link);
+      }
       await refreshScenes();
       setSelectedScene((current) =>
         current?.id === scene.id
@@ -275,7 +293,11 @@ export const CloudWorkspaceDialog = ({
             }
           : current,
       );
-      setNotice(t("cloudWorkspace.accessUpdated"));
+      setNotice(
+        role
+          ? t("cloudWorkspace.memberLinkCopied")
+          : t("cloudWorkspace.accessUpdated"),
+      );
     });
 
   const handleSignIn = () =>

@@ -37,6 +37,9 @@ const getAuth = async () => {
   return firebase.auth();
 };
 
+export const getCloudUserId = async () =>
+  (await getAuth()).currentUser?.uid || null;
+
 const getDatabase = async () => {
   const firebase = await loadFirestore();
   return firebase.firestore();
@@ -237,6 +240,9 @@ export const loadCloudScene = async (id: string, key: string) => {
 export const getStoredCloudSceneKey = (uid: string, sceneId: string) =>
   localStorage.getItem(`${CLOUD_KEY_PREFIX}${uid}_${sceneId}`);
 
+export const storeCloudSceneKey = (uid: string, sceneId: string, key: string) =>
+  localStorage.setItem(`${CLOUD_KEY_PREFIX}${uid}_${sceneId}`, key);
+
 export const makeCloudReadOnlyLink = async (sceneId: string) => {
   const database = await getDatabase();
   const user = (await getAuth()).currentUser;
@@ -252,6 +258,33 @@ export const makeCloudReadOnlyLink = async (sceneId: string) => {
   }
   await sceneRef.update({ publicRead: true, updatedAt: Date.now() });
   return `${window.location.origin}${window.location.pathname}?view=1#cloud=${sceneId},${key}`;
+};
+
+export const makeCloudMemberLink = async (
+  sceneId: string,
+  memberUid: string,
+) => {
+  const user = (await getAuth()).currentUser;
+  if (!user) {
+    throw new Error("Sign in to create a member link.");
+  }
+  const database = await getDatabase();
+  const doc = await database.collection("cloudScenes").doc(sceneId).get();
+  if (!doc.exists || doc.data()?.ownerUid !== user.uid) {
+    throw new Error("Only the scene owner can create member links.");
+  }
+  const metadata = doc.data() as CloudSceneMetadata;
+  if (!metadata.members?.[memberUid]) {
+    throw new Error("Grant this user access before creating a member link.");
+  }
+  const key = getStoredCloudSceneKey(user.uid, sceneId);
+  if (!key) {
+    throw new Error(
+      "The decryption key for this scene is missing in this browser.",
+    );
+  }
+  const viewQuery = metadata.members[memberUid] === "view" ? "?view=1" : "";
+  return `${window.location.origin}${window.location.pathname}${viewQuery}#cloud=${sceneId},${key}`;
 };
 
 export const makeCloudScenePrivate = async (
@@ -292,6 +325,32 @@ export const saveCloudSceneChanges = async (
     .ref(scene.payloadPath)
     .put(bytes, { contentType: "application/octet-stream" });
   await sceneRef.update({ updatedAt: Date.now() });
+};
+
+export const autoSaveCloudScene = async (
+  uid: string,
+  sceneId: string,
+  payload: CloudScenePayload,
+) => {
+  const user = (await getAuth()).currentUser;
+  if (!user || user.uid !== uid) {
+    return false;
+  }
+  const key = getStoredCloudSceneKey(uid, sceneId);
+  if (!key) {
+    return false;
+  }
+  const database = await getDatabase();
+  const doc = await database.collection("cloudScenes").doc(sceneId).get();
+  if (!doc.exists) {
+    return false;
+  }
+  const metadata = doc.data() as CloudSceneMetadata;
+  if (metadata.ownerUid !== uid && metadata.members?.[uid] !== "edit") {
+    return false;
+  }
+  await saveCloudSceneChanges(sceneId, key, payload);
+  return true;
 };
 
 export const updateCloudSceneFromCanvas = async (

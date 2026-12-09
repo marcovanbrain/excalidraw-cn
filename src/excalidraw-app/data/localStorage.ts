@@ -126,7 +126,7 @@ export const setContainerNameToStorage = (name: string) => {
 };
 
 export const getContainerIdFromStorage = () => {
-  localStorage.getItem(STORAGE_KEYS.LOCAL_STORAGE_CONTAINER_ID);
+  return localStorage.getItem(STORAGE_KEYS.LOCAL_STORAGE_CONTAINER_ID);
 };
 
 export const getContainerNameFromStorage = () => {
