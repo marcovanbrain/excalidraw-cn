@@ -83,6 +83,7 @@ import { isInitializedImageElement } from "../element/typeChecks";
 import { loadFilesFromFirebase } from "./data/firebase";
 import {
   autoSaveCloudScene,
+  getCloudSceneRole,
   getCloudUserId,
   loadCloudScene,
   storeCloudSceneKey,
@@ -151,15 +152,8 @@ const initializeScene = async (opts: {
         cloudSceneMatch[2],
       );
       const currentCloudUserId = await getCloudUserId();
-      const currentRole = currentCloudUserId
-        ? metadata.members?.[currentCloudUserId]
-        : null;
-      if (
-        currentCloudUserId &&
-        (metadata.ownerUid === currentCloudUserId ||
-          currentRole === "edit" ||
-          currentRole === "view")
-      ) {
+      const currentRole = await getCloudSceneRole(currentCloudUserId, metadata);
+      if (currentCloudUserId && currentRole) {
         storeCloudSceneKey(currentCloudUserId, metadata.id, cloudSceneMatch[2]);
         localStorage.setItem("excalidraw_cloud_active_scene", metadata.id);
         localStorage.setItem(

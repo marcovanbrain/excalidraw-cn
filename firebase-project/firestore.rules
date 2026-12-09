@@ -21,12 +21,26 @@ service cloud.firestore {
           ? resource.data.members.get(request.auth.uid, '')
           : '';
       }
+      function teamRole() {
+        return signedIn() && 'teamId' in resource.data && resource.data.teamId != null
+          ? get(/databases/$(database)/documents/teams/$(resource.data.teamId)).data.members.get(request.auth.uid, '')
+          : '';
+      }
 
-      allow get: if resource.data.publicRead == true || isOwner() || role() in ['view', 'edit'];
-      allow list: if isOwner() || role() in ['view', 'edit'];
-      allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid;
-      allow update: if isOwner() || (
-        role() == 'edit' &&
+      allow get: if resource.data.publicRead == true || isOwner() || role() in ['view', 'edit'] || teamRole() in ['view', 'edit'];
+      allow list: if isOwner() || role() in ['view', 'edit'] || teamRole() in ['view', 'edit'];
+      allow create: if signedIn() &&
+        request.resource.data.ownerUid == request.auth.uid &&
+        request.resource.data.keys().hasAll(['name', 'ownerUid', 'folderId', 'teamId', 'publicRead', 'members', 'updatedAt', 'payloadPath']) &&
+        request.resource.data.keys().hasOnly(['name', 'ownerUid', 'folderId', 'teamId', 'publicRead', 'members', 'updatedAt', 'payloadPath']) &&
+        request.resource.data.name is string &&
+        request.resource.data.name.size() <= 120 &&
+        (request.resource.data.teamId == null ||
+          get(/databases/$(database)/documents/teams/$(request.resource.data.teamId)).data.ownerUid == request.auth.uid);
+      allow update: if (isOwner() &&
+        (request.resource.data.teamId == null ||
+          get(/databases/$(database)/documents/teams/$(request.resource.data.teamId)).data.ownerUid == request.auth.uid)) || (
+        (role() == 'edit' || teamRole() == 'edit') &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['payloadPath', 'updatedAt'])
       );
       allow delete: if isOwner();
@@ -41,7 +55,9 @@ service cloud.firestore {
         function isSceneMember() {
           return commentSignedIn() && (
             scene().ownerUid == request.auth.uid ||
-            ('members' in scene() && scene().members.get(request.auth.uid, '') in ['view', 'edit'])
+            ('members' in scene() && scene().members.get(request.auth.uid, '') in ['view', 'edit']) ||
+            ('teamId' in scene() && scene().teamId != null &&
+              firestore.get(/databases/$(database)/documents/teams/$(scene().teamId)).data.members.get(request.auth.uid, '') in ['view', 'edit'])
           );
         }
 
@@ -66,6 +82,33 @@ service cloud.firestore {
         allow delete: if commentSignedIn() &&
           (resource.data.authorUid == request.auth.uid || scene().ownerUid == request.auth.uid);
       }
+    }
+
+    match /teams/{teamId} {
+      function signedIn() {
+        return request.auth != null;
+      }
+      function isOwner() {
+        return signedIn() && resource.data.ownerUid == request.auth.uid;
+      }
+      function role() {
+        return signedIn() && 'members' in resource.data
+          ? resource.data.members.get(request.auth.uid, '')
+          : '';
+      }
+
+      allow get, list: if isOwner() || role() in ['view', 'edit'];
+      allow create: if signedIn() &&
+        request.resource.data.ownerUid == request.auth.uid &&
+        request.resource.data.keys().hasAll(['name', 'ownerUid', 'members', 'createdAt']) &&
+        request.resource.data.keys().hasOnly(['name', 'ownerUid', 'members', 'createdAt']) &&
+        request.resource.data.name is string &&
+        request.resource.data.name.size() > 0 &&
+        request.resource.data.name.size() <= 80 &&
+        request.resource.data.members is map;
+      allow update: if isOwner() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'members']);
+      allow delete: if isOwner();
     }
 
     match /users/{userId}/folders/{folderId} {

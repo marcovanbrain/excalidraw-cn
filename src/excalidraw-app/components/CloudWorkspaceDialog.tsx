@@ -7,19 +7,25 @@ import { getContainerIdFromStorage } from "../data/localStorage";
 import { CloudCommentsPanel } from "./CloudCommentsPanel";
 import {
   CloudSceneMetadata,
+  CloudTeamMetadata,
   createCloudAccount,
   createCloudFolder,
   createCloudScene,
+  createCloudTeam,
   deleteCloudScene,
   getStoredCloudSceneKey,
   makeCloudMemberLink,
   listCloudFolders,
   listCloudScenes,
+  listCloudTeams,
   loadCloudSceneIntoCanvas,
   makeCloudReadOnlyLink,
   makeCloudScenePrivate,
+  makeCloudTeamLink,
   sendCloudPasswordReset,
   setCloudSceneMember,
+  setCloudSceneTeam,
+  setCloudTeamMember,
   signInToCloud,
   signOutFromCloud,
   subscribeToCloudAuth,
@@ -53,6 +59,15 @@ export const CloudWorkspaceDialog = ({
   const [folderId, setFolderId] = useState("");
   const [scenes, setScenes] = useState<CloudSceneMetadata[]>([]);
   const [folders, setFolders] = useState<CloudFolder[]>([]);
+  const [teams, setTeams] = useState<CloudTeamMetadata[]>([]);
+  const [teamName, setTeamName] = useState("");
+  const [sceneTeamId, setSceneTeamId] = useState("");
+  const [sceneTeamSelections, setSceneTeamSelections] = useState<
+    Record<string, string>
+  >({});
+  const [teamMemberUid, setTeamMemberUid] = useState("");
+  const [teamMemberRole, setTeamMemberRole] = useState<"view" | "edit">("view");
+  const [managingTeamId, setManagingTeamId] = useState("");
   const [selectedScene, setSelectedScene] = useState<CloudSceneMetadata | null>(
     null,
   );
@@ -104,15 +119,21 @@ export const CloudWorkspaceDialog = ({
     if (!isOpen || !user) {
       setScenes([]);
       setFolders([]);
+      setTeams([]);
       return;
     }
     let cancelled = false;
     setBusy(true);
-    Promise.all([listCloudScenes(user.uid), listCloudFolders(user.uid)])
-      .then(([cloudScenes, cloudFolders]) => {
+    Promise.all([
+      listCloudScenes(user.uid),
+      listCloudFolders(user.uid),
+      listCloudTeams(user.uid),
+    ])
+      .then(([cloudScenes, cloudFolders, cloudTeams]) => {
         if (!cancelled) {
           setScenes(cloudScenes);
           setFolders(cloudFolders);
+          setTeams(cloudTeams);
           if (!sceneName && excalidrawAPI) {
             setSceneName(excalidrawAPI.getAppState().name);
           }
@@ -156,6 +177,7 @@ export const CloudWorkspaceDialog = ({
     }
     setScenes(await listCloudScenes(user.uid));
     setFolders(await listCloudFolders(user.uid));
+    setTeams(await listCloudTeams(user.uid));
   };
 
   const handleSaveScene = () =>
@@ -167,6 +189,7 @@ export const CloudWorkspaceDialog = ({
         user,
         sceneName || excalidrawAPI.getAppState().name,
         folderId || null,
+        sceneTeamId || null,
         excalidrawAPI,
       );
       localStorage.setItem(ACTIVE_SCENE_KEY, saved.id);
@@ -302,6 +325,60 @@ export const CloudWorkspaceDialog = ({
       );
     });
 
+  const handleCreateTeam = () =>
+    withBusyState(async () => {
+      if (!user) {
+        return;
+      }
+      const createdTeam = await createCloudTeam(user.uid, teamName);
+      setTeamName("");
+      setManagingTeamId(createdTeam.id);
+      setSceneTeamId(createdTeam.id);
+      setTeams(await listCloudTeams(user.uid));
+      setNotice(t("cloudWorkspace.teamCreated"));
+    });
+
+  const handleTeamMemberChange = (team: CloudTeamMetadata, uid?: string) =>
+    withBusyState(async () => {
+      if (!user || team.ownerUid !== user.uid) {
+        return;
+      }
+      const targetUid = (uid || teamMemberUid).trim();
+      if (!targetUid) {
+        throw new Error(t("cloudWorkspace.memberUidRequired"));
+      }
+      await setCloudTeamMember(
+        user.uid,
+        team.id,
+        targetUid,
+        uid ? null : teamMemberRole,
+      );
+      setTeamMemberUid("");
+      setTeams(await listCloudTeams(user.uid));
+      setNotice(t("cloudWorkspace.teamAccessUpdated"));
+    });
+
+  const handleAssignTeam = (scene: CloudSceneMetadata) =>
+    withBusyState(async () => {
+      if (!user || scene.ownerUid !== user.uid) {
+        return;
+      }
+      const teamId = sceneTeamSelections[scene.id] ?? scene.teamId ?? "";
+      await setCloudSceneTeam(user.uid, scene.id, teamId || null);
+      await refreshScenes();
+      setNotice(t("cloudWorkspace.teamAssigned"));
+    });
+
+  const handleShareTeamScene = (scene: CloudSceneMetadata) =>
+    withBusyState(async () => {
+      if (!user) {
+        return;
+      }
+      const link = await makeCloudTeamLink(user.uid, scene.id);
+      await copyTextToSystemClipboard(link);
+      setNotice(t("cloudWorkspace.teamLinkCopied"));
+    });
+
   const handleSignIn = () =>
     withBusyState(async () => {
       if (createAccount) {
@@ -425,6 +502,24 @@ export const CloudWorkspaceDialog = ({
                   </option>
                 ))}
               </select>
+              <label htmlFor="cloud-scene-team">
+                {t("cloudWorkspace.team")}
+              </label>
+              <select
+                id="cloud-scene-team"
+                className="CloudWorkspaceDialog__input"
+                value={sceneTeamId}
+                onChange={(event) => setSceneTeamId(event.target.value)}
+              >
+                <option value="">{t("cloudWorkspace.noTeam")}</option>
+                {teams
+                  .filter((team) => team.ownerUid === user.uid)
+                  .map((team) => (
+                    <option key={team.id} value={team.id}>
+                      {team.name}
+                    </option>
+                  ))}
+              </select>
               <button
                 className="excalidraw-button CloudWorkspaceDialog__primary"
                 type="button"
@@ -453,6 +548,123 @@ export const CloudWorkspaceDialog = ({
             </section>
 
             <section className="CloudWorkspaceDialog__section">
+              <h3>{t("cloudWorkspace.teamsTitle")}</h3>
+              <div className="CloudWorkspaceDialog__folderRow">
+                <input
+                  className="CloudWorkspaceDialog__input"
+                  value={teamName}
+                  maxLength={80}
+                  onChange={(event) => setTeamName(event.target.value)}
+                  placeholder={t("cloudWorkspace.teamName")}
+                  aria-label={t("cloudWorkspace.teamName")}
+                />
+                <button
+                  className="excalidraw-button"
+                  type="button"
+                  disabled={busy || !teamName.trim()}
+                  onClick={handleCreateTeam}
+                >
+                  {t("cloudWorkspace.createTeam")}
+                </button>
+              </div>
+              {!teams.length && <p>{t("cloudWorkspace.noTeams")}</p>}
+              {teams.map((team) => {
+                const isTeamOwner = team.ownerUid === user.uid;
+                return (
+                  <div className="CloudWorkspaceDialog__team" key={team.id}>
+                    <div className="CloudWorkspaceDialog__teamHeader">
+                      <strong>{team.name}</strong>
+                      <span>
+                        {isTeamOwner
+                          ? t("cloudWorkspace.teamOwner")
+                          : t("cloudWorkspace.teamMember")}
+                      </span>
+                      {isTeamOwner && (
+                        <button
+                          className="CloudWorkspaceDialog__textButton"
+                          type="button"
+                          onClick={() =>
+                            setManagingTeamId(
+                              managingTeamId === team.id ? "" : team.id,
+                            )
+                          }
+                        >
+                          {t("cloudWorkspace.manageTeam")}
+                        </button>
+                      )}
+                    </div>
+                    {managingTeamId === team.id && isTeamOwner && (
+                      <div className="CloudWorkspaceDialog__members">
+                        {Object.entries(team.members || {}).map(
+                          ([uid, role]) => (
+                            <div
+                              className="CloudWorkspaceDialog__member"
+                              key={uid}
+                            >
+                              <span>
+                                {uid} ·{" "}
+                                {t(
+                                  role === "edit"
+                                    ? "cloudWorkspace.editor"
+                                    : "cloudWorkspace.viewer",
+                                )}
+                              </span>
+                              <button
+                                className="CloudWorkspaceDialog__textButton"
+                                type="button"
+                                onClick={() =>
+                                  handleTeamMemberChange(team, uid)
+                                }
+                              >
+                                {t("cloudWorkspace.removeAccess")}
+                              </button>
+                            </div>
+                          ),
+                        )}
+                        <input
+                          className="CloudWorkspaceDialog__input"
+                          value={teamMemberUid}
+                          onChange={(event) =>
+                            setTeamMemberUid(event.target.value)
+                          }
+                          placeholder={t("cloudWorkspace.memberUid")}
+                          aria-label={t("cloudWorkspace.memberUid")}
+                        />
+                        <div className="CloudWorkspaceDialog__folderRow">
+                          <select
+                            className="CloudWorkspaceDialog__input"
+                            value={teamMemberRole}
+                            onChange={(event) =>
+                              setTeamMemberRole(
+                                event.target.value as "view" | "edit",
+                              )
+                            }
+                            aria-label={t("cloudWorkspace.accessRole")}
+                          >
+                            <option value="view">
+                              {t("cloudWorkspace.viewer")}
+                            </option>
+                            <option value="edit">
+                              {t("cloudWorkspace.editor")}
+                            </option>
+                          </select>
+                          <button
+                            className="excalidraw-button"
+                            type="button"
+                            disabled={busy || !teamMemberUid.trim()}
+                            onClick={() => handleTeamMemberChange(team)}
+                          >
+                            {t("cloudWorkspace.addTeamMember")}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </section>
+
+            <section className="CloudWorkspaceDialog__section">
               <h3>{t("cloudWorkspace.scenesTitle")}</h3>
               {busy && <p>{t("cloudWorkspace.loading")}</p>}
               {!busy && !scenes.length && <p>{t("cloudWorkspace.noScenes")}</p>}
@@ -460,8 +672,13 @@ export const CloudWorkspaceDialog = ({
                 {scenes.map((scene) => {
                   const isOwner = scene.ownerUid === user.uid;
                   const sceneKey = getStoredCloudSceneKey(user.uid, scene.id);
+                  const sceneTeam = teams.find(
+                    (team) => team.id === scene.teamId,
+                  );
                   const canEdit =
-                    isOwner || scene.members?.[user.uid] === "edit";
+                    isOwner ||
+                    scene.members?.[user.uid] === "edit" ||
+                    sceneTeam?.members?.[user.uid] === "edit";
                   return (
                     <article
                       className="CloudWorkspaceDialog__scene"
@@ -474,6 +691,11 @@ export const CloudWorkspaceDialog = ({
                             (folder) => folder.id === scene.folderId,
                           )?.name || t("cloudWorkspace.noFolder")}
                         </span>
+                        {sceneTeam && (
+                          <span>
+                            {t("cloudWorkspace.team")}: {sceneTeam.name}
+                          </span>
+                        )}
                       </div>
                       <div className="CloudWorkspaceDialog__actions">
                         <button
@@ -512,6 +734,16 @@ export const CloudWorkspaceDialog = ({
                             >
                               {t("cloudWorkspace.embed")}
                             </button>
+                            {scene.teamId && (
+                              <button
+                                className="excalidraw-button"
+                                type="button"
+                                disabled={busy}
+                                onClick={() => handleShareTeamScene(scene)}
+                              >
+                                {t("cloudWorkspace.teamLink")}
+                              </button>
+                            )}
                           </>
                         )}
                         {isOwner && scene.publicRead && (
@@ -563,6 +795,44 @@ export const CloudWorkspaceDialog = ({
                           </>
                         )}
                       </div>
+                      {isOwner && (
+                        <div className="CloudWorkspaceDialog__folderRow">
+                          <select
+                            className="CloudWorkspaceDialog__input"
+                            value={
+                              sceneTeamSelections[scene.id] ??
+                              scene.teamId ??
+                              ""
+                            }
+                            onChange={(event) =>
+                              setSceneTeamSelections((current) => ({
+                                ...current,
+                                [scene.id]: event.target.value,
+                              }))
+                            }
+                            aria-label={t("cloudWorkspace.team")}
+                          >
+                            <option value="">
+                              {t("cloudWorkspace.noTeam")}
+                            </option>
+                            {teams
+                              .filter((team) => team.ownerUid === user.uid)
+                              .map((team) => (
+                                <option key={team.id} value={team.id}>
+                                  {team.name}
+                                </option>
+                              ))}
+                          </select>
+                          <button
+                            className="excalidraw-button"
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleAssignTeam(scene)}
+                          >
+                            {t("cloudWorkspace.assignTeam")}
+                          </button>
+                        </div>
+                      )}
                       {commentsSceneId === scene.id && sceneKey && (
                         <CloudCommentsPanel
                           uid={user.uid}

@@ -21,10 +21,19 @@ export type CloudSceneMetadata = {
   name: string;
   ownerUid: string;
   folderId: string | null;
+  teamId: string | null;
   publicRead: boolean;
   members: Record<string, "view" | "edit">;
   updatedAt: number;
   payloadPath: string;
+};
+
+export type CloudTeamMetadata = {
+  id: string;
+  name: string;
+  ownerUid: string;
+  members: Record<string, "view" | "edit">;
+  createdAt: number;
 };
 
 export type CloudScenePayload = {
@@ -90,6 +99,133 @@ export const signOutFromCloud = async () => {
   return auth.signOut();
 };
 
+export const listCloudTeams = async (uid: string) => {
+  const database = await getDatabase();
+  const firebase = await loadFirestore();
+  const owned = await database
+    .collection("teams")
+    .where("ownerUid", "==", uid)
+    .get();
+  const shared = await database
+    .collection("teams")
+    .where(new firebase.firestore.FieldPath("members", uid), "in", [
+      "view",
+      "edit",
+    ])
+    .get();
+  const unique = Array.from(
+    new Map(
+      [...owned.docs, ...shared.docs].map((doc) => [doc.id, doc]),
+    ).values(),
+  );
+  return unique
+    .map((doc) => ({ id: doc.id, ...doc.data() } as CloudTeamMetadata))
+    .sort((a, b) => a.name.localeCompare(b.name));
+};
+
+export const createCloudTeam = async (uid: string, name: string) => {
+  const database = await getDatabase();
+  const trimmedName = name.trim();
+  if (!trimmedName || trimmedName.length > 80) {
+    throw new Error("Team names must contain between 1 and 80 characters.");
+  }
+  const team = await database.collection("teams").add({
+    name: trimmedName,
+    ownerUid: uid,
+    members: {},
+    createdAt: Date.now(),
+  });
+  return { id: team.id, name: trimmedName };
+};
+
+export const setCloudTeamMember = async (
+  ownerUid: string,
+  teamId: string,
+  memberUid: string,
+  role: "view" | "edit" | null,
+) => {
+  const database = await getDatabase();
+  const teamRef = database.collection("teams").doc(teamId);
+  const doc = await teamRef.get();
+  if (!doc.exists || doc.data()?.ownerUid !== ownerUid) {
+    throw new Error("Only the team owner can manage its members.");
+  }
+  const members = {
+    ...((doc.data()?.members || {}) as CloudTeamMetadata["members"]),
+  };
+  if (role) {
+    members[memberUid] = role;
+  } else {
+    delete members[memberUid];
+  }
+  await teamRef.update({ members });
+};
+
+export const setCloudSceneTeam = async (
+  ownerUid: string,
+  sceneId: string,
+  teamId: string | null,
+) => {
+  const database = await getDatabase();
+  const sceneRef = database.collection("cloudScenes").doc(sceneId);
+  const sceneDoc = await sceneRef.get();
+  if (!sceneDoc.exists || sceneDoc.data()?.ownerUid !== ownerUid) {
+    throw new Error("Only the scene owner can change its team.");
+  }
+  if (teamId) {
+    const teamDoc = await database.collection("teams").doc(teamId).get();
+    if (!teamDoc.exists || teamDoc.data()?.ownerUid !== ownerUid) {
+      throw new Error("Choose a team that you own.");
+    }
+  }
+  await sceneRef.update({ teamId, updatedAt: Date.now() });
+};
+
+export const getCloudSceneRole = async (
+  uid: string | null,
+  scene: CloudSceneMetadata,
+) => {
+  if (!uid) {
+    return null;
+  }
+  if (scene.ownerUid === uid) {
+    return "owner" as const;
+  }
+  const directRole = scene.members?.[uid];
+  if (directRole) {
+    return directRole;
+  }
+  if (!scene.teamId) {
+    return null;
+  }
+  const database = await getDatabase();
+  const teamDoc = await database.collection("teams").doc(scene.teamId).get();
+  if (!teamDoc.exists) {
+    return null;
+  }
+  const team = teamDoc.data() as CloudTeamMetadata;
+  return team.ownerUid === uid ? "edit" : team.members?.[uid] || null;
+};
+
+export const makeCloudTeamLink = async (ownerUid: string, sceneId: string) => {
+  const user = (await getAuth()).currentUser;
+  if (!user || user.uid !== ownerUid) {
+    throw new Error("Sign in as the scene owner to create a team link.");
+  }
+  const database = await getDatabase();
+  const doc = await database.collection("cloudScenes").doc(sceneId).get();
+  if (!doc.exists || !doc.data()?.teamId) {
+    throw new Error("Assign this scene to a team before creating a team link.");
+  }
+  const key = getStoredCloudSceneKey(ownerUid, sceneId);
+  if (!key) {
+    throw new Error(
+      "The decryption key for this scene is missing in this browser.",
+    );
+  }
+  return `${window.location.origin}${window.location.pathname}?view=1#cloud=${sceneId},${key}`;
+};
+
 export const listCloudScenes = async (uid: string) => {
   const database = await getDatabase();
   const firebase = await loadFirestore();
@@ -105,7 +241,17 @@ export const listCloudScenes = async (uid: string) => {
       "edit",
     ])
     .get();
-  const scenes = [...owned.docs, ...shared.docs];
+  const teams = await listCloudTeams(uid);
+  const teamSceneSnapshots = await Promise.all(
+    teams.map((team) =>
+      database.collection("cloudScenes").where("teamId", "==", team.id).get(),
+    ),
+  );
+  const scenes = [
+    ...owned.docs,
+    ...shared.docs,
+    ...teamSceneSnapshots.flatMap((snapshot) => snapshot.docs),
+  ];
   const unique = Array.from(
     new Map(scenes.map((doc) => [doc.id, doc])).values(),
   );
@@ -291,6 +437,7 @@ export const createCloudScene = async (
   user: { uid: string },
   name: string,
   folderId: string | null,
+  teamId: string | null,
   api: ExcalidrawImperativeAPI,
 ) => {
   const database = await getDatabase();
@@ -321,6 +468,7 @@ export const createCloudScene = async (
     name: name.trim(),
     ownerUid: user.uid,
     folderId,
+    teamId,
     publicRead: false,
     members: {},
     updatedAt: Date.now(),
@@ -477,7 +625,8 @@ export const autoSaveCloudScene = async (
     return false;
   }
   const metadata = doc.data() as CloudSceneMetadata;
-  if (metadata.ownerUid !== uid && metadata.members?.[uid] !== "edit") {
+  const role = await getCloudSceneRole(uid, metadata);
+  if (role !== "owner" && role !== "edit") {
     return false;
   }
   await saveCloudSceneChanges(sceneId, key, payload);

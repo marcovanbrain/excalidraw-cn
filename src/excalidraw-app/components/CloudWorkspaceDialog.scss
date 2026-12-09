@@ -36,7 +36,8 @@
 
   &__account,
   &__folderRow,
-  &__member {
+  &__member,
+  &__teamHeader {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -121,6 +122,24 @@
 
   &__member {
     font-size: 0.8125rem;
+  }
+
+  &__team {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.625rem;
+    border: 1px solid var(--color-gray-20);
+    border-radius: 0.5rem;
+  }
+
+  &__teamHeader {
+    flex-wrap: wrap;
+
+    span {
+      color: var(--color-gray-60);
+      font-size: 0.8125rem;
+    }
   }
 
   &__comments {
