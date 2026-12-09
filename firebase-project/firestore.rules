@@ -1,10 +1,39 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /{document=**} {
-      allow get, write: if true;
-      // never set this to true, otherwise anyone can delete anyone else's drawing.
-      allow list: if false;
+    // Live rooms contain only encrypted payloads. The room key is stored in
+    // the URL fragment and is never sent to Firestore.
+    match /scenes/{roomId} {
+      allow get, create, update: if true;
+      allow list, delete: if false;
+    }
+
+    // Cloud scenes are private by default. Public links expose ciphertext only.
+    match /cloudScenes/{sceneId} {
+      function signedIn() {
+        return request.auth != null;
+      }
+      function isOwner() {
+        return signedIn() && resource.data.ownerUid == request.auth.uid;
+      }
+      function role() {
+        return signedIn() && 'members' in resource.data
+          ? resource.data.members.get(request.auth.uid, '')
+          : '';
+      }
+
+      allow get: if resource.data.publicRead == true || isOwner() || role() in ['view', 'edit'];
+      allow list: if isOwner() || role() in ['view', 'edit'];
+      allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid;
+      allow update: if isOwner() || (
+        role() == 'edit' &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['payloadPath', 'updatedAt'])
+      );
+      allow delete: if isOwner();
+    }
+
+    match /users/{userId}/folders/{folderId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
     }
   }
 }
