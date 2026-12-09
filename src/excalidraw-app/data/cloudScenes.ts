@@ -12,6 +12,7 @@ import {
   loadFirestore,
 } from "./firebase";
 import { randomId } from "../../random";
+import type { QuerySnapshot } from "@firebase/firestore-types";
 
 const CLOUD_KEY_PREFIX = "excalidraw_cloud_scene_key_";
 
@@ -31,6 +32,23 @@ export type CloudScenePayload = {
   files: BinaryFiles;
   appState: Pick<AppState, "name" | "theme" | "viewBackgroundColor">;
 };
+
+export type CloudSceneComment = {
+  id: string;
+  authorUid: string;
+  authorName: string;
+  text: string;
+  createdAt: number;
+};
+
+const bytesToBase64 = (bytes: Uint8Array) => {
+  let binary = "";
+  bytes.forEach((byte) => (binary += String.fromCharCode(byte)));
+  return window.btoa(binary);
+};
+
+const base64ToBytes = (value: string) =>
+  Uint8Array.from(window.atob(value), (character) => character.charCodeAt(0));
 
 const getAuth = async () => {
   const firebase = await loadFirebaseAuth();
@@ -74,14 +92,127 @@ export const signOutFromCloud = async () => {
 
 export const listCloudScenes = async (uid: string) => {
   const database = await getDatabase();
-  const snapshot = await database
+  const firebase = await loadFirestore();
+  const owned = await database
     .collection("cloudScenes")
     .where("ownerUid", "==", uid)
     .orderBy("updatedAt", "desc")
     .get();
-  return snapshot.docs.map(
-    (doc) => ({ id: doc.id, ...doc.data() } as CloudSceneMetadata),
+  const shared = await database
+    .collection("cloudScenes")
+    .where(new firebase.firestore.FieldPath("members", uid), "in", [
+      "view",
+      "edit",
+    ])
+    .get();
+  const scenes = [...owned.docs, ...shared.docs];
+  const unique = Array.from(
+    new Map(scenes.map((doc) => [doc.id, doc])).values(),
   );
+  return unique
+    .map((doc) => ({ id: doc.id, ...doc.data() } as CloudSceneMetadata))
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+};
+
+export const subscribeToCloudSceneComments = async (
+  uid: string,
+  sceneId: string,
+  key: string,
+  onComments: (comments: CloudSceneComment[]) => void,
+  onError: (error: Error) => void,
+) => {
+  const user = (await getAuth()).currentUser;
+  if (!user || user.uid !== uid) {
+    throw new Error("Sign in with an authorized account to read comments.");
+  }
+  const database = await getDatabase();
+  return database
+    .collection("cloudScenes")
+    .doc(sceneId)
+    .collection("comments")
+    .orderBy("createdAt", "asc")
+    .onSnapshot(
+      async (snapshot: QuerySnapshot) => {
+        try {
+          const comments = await Promise.all(
+            snapshot.docs.map(async (doc) => {
+              const data = doc.data() as {
+                iv: string;
+                body: string;
+                authorUid: string;
+                createdAt: number;
+              };
+              const decrypted = await decryptData(
+                base64ToBytes(data.iv),
+                base64ToBytes(data.body),
+                key,
+              );
+              const plaintext = new TextDecoder().decode(decrypted);
+              let text = plaintext;
+              let authorName = "";
+              try {
+                const encryptedComment = JSON.parse(plaintext);
+                if (
+                  typeof encryptedComment.text === "string" &&
+                  typeof encryptedComment.authorName === "string"
+                ) {
+                  text = encryptedComment.text;
+                  authorName = encryptedComment.authorName;
+                }
+              } catch {
+                // Older comment records encrypted only the comment text.
+              }
+              return {
+                id: doc.id,
+                authorUid: data.authorUid,
+                authorName: authorName || data.authorUid,
+                text,
+                createdAt: data.createdAt,
+              };
+            }),
+          );
+          onComments(comments);
+        } catch (error) {
+          onError(error instanceof Error ? error : new Error(String(error)));
+        }
+      },
+      (error: Error) => onError(error),
+    );
+};
+
+export const createCloudSceneComment = async (
+  uid: string,
+  authorName: string,
+  sceneId: string,
+  key: string,
+  text: string,
+) => {
+  const user = (await getAuth()).currentUser;
+  if (!user || user.uid !== uid) {
+    throw new Error("Sign in with an authorized account to add comments.");
+  }
+  const trimmedText = text.trim();
+  if (!trimmedText || trimmedText.length > 2000) {
+    throw new Error("Comments must contain between 1 and 2,000 characters.");
+  }
+  const { encryptedBuffer, iv } = await encryptData(
+    key,
+    JSON.stringify({
+      text: trimmedText,
+      authorName: authorName.slice(0, 120),
+    }),
+  );
+  const database = await getDatabase();
+  await database
+    .collection("cloudScenes")
+    .doc(sceneId)
+    .collection("comments")
+    .add({
+      authorUid: uid,
+      body: bytesToBase64(new Uint8Array(encryptedBuffer)),
+      iv: bytesToBase64(iv),
+      createdAt: Date.now(),
+    });
 };
 
 export const listCloudFolders = async (uid: string) => {

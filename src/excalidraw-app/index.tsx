@@ -156,7 +156,9 @@ const initializeScene = async (opts: {
         : null;
       if (
         currentCloudUserId &&
-        (metadata.ownerUid === currentCloudUserId || currentRole === "edit")
+        (metadata.ownerUid === currentCloudUserId ||
+          currentRole === "edit" ||
+          currentRole === "view")
       ) {
         storeCloudSceneKey(currentCloudUserId, metadata.id, cloudSceneMatch[2]);
         localStorage.setItem("excalidraw_cloud_active_scene", metadata.id);

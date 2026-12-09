@@ -30,6 +30,42 @@ service cloud.firestore {
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['payloadPath', 'updatedAt'])
       );
       allow delete: if isOwner();
+
+      match /comments/{commentId} {
+        function scene() {
+          return get(/databases/$(database)/documents/cloudScenes/$(sceneId)).data;
+        }
+        function commentSignedIn() {
+          return request.auth != null;
+        }
+        function isSceneMember() {
+          return commentSignedIn() && (
+            scene().ownerUid == request.auth.uid ||
+            ('members' in scene() && scene().members.get(request.auth.uid, '') in ['view', 'edit'])
+          );
+        }
+
+        allow get, list: if scene().publicRead == true || isSceneMember();
+        allow create: if commentSignedIn() &&
+          (isSceneMember() || scene().publicRead == true) &&
+          request.resource.data.authorUid == request.auth.uid &&
+          request.resource.data.keys().hasAll(['authorUid', 'body', 'iv', 'createdAt']) &&
+          request.resource.data.keys().hasOnly(['authorUid', 'body', 'iv', 'createdAt']) &&
+          request.resource.data.body is string &&
+          request.resource.data.body.size() <= 12000 &&
+          request.resource.data.iv is string &&
+          request.resource.data.iv.size() <= 32 &&
+          request.resource.data.createdAt is int;
+        allow update: if commentSignedIn() &&
+          (resource.data.authorUid == request.auth.uid || scene().ownerUid == request.auth.uid) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['body', 'iv']) &&
+          request.resource.data.body is string &&
+          request.resource.data.body.size() <= 12000 &&
+          request.resource.data.iv is string &&
+          request.resource.data.iv.size() <= 32;
+        allow delete: if commentSignedIn() &&
+          (resource.data.authorUid == request.auth.uid || scene().ownerUid == request.auth.uid);
+      }
     }
 
     match /users/{userId}/folders/{folderId} {
