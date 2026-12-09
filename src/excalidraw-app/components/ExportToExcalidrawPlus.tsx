@@ -69,7 +69,7 @@ const exportToExcalidrawPlus = async (
   }
 
   window.open(
-    `https://plus.excalidraw.com/import?excalidraw=${id},${encryptionKey}`,
+    `https://app.excalidraw.com/import?excalidraw=${id},${encryptionKey}`,
   );
 };
 
