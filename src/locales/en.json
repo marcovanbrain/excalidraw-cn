@@ -543,7 +543,11 @@
     "start": "Start presentation",
     "exit": "Exit presentation",
     "previous": "Previous scene",
-    "next": "Next scene"
+    "next": "Next scene",
+    "exportPdf": "Export PDF",
+    "exportPptx": "Export PPTX",
+    "exporting": "Exporting…",
+    "exportError": "Could not export the presentation. Please try again."
   },
   "aiDiagram": {
     "open": "Create diagram with AI",

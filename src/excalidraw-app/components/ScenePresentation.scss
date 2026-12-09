@@ -68,6 +68,13 @@
     color: #fff;
   }
 
+  &__exports {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.5rem;
+  }
+
   &__error {
     color: #c92a2a;
   }

@@ -538,7 +538,11 @@
     "start": "Iniciar apresentação",
     "exit": "Sair da apresentação",
     "previous": "Cena anterior",
-    "next": "Próxima cena"
+    "next": "Próxima cena",
+    "exportPdf": "Exportar PDF",
+    "exportPptx": "Exportar PPTX",
+    "exporting": "Exportando…",
+    "exportError": "Não foi possível exportar a apresentação. Tente novamente."
   },
   "aiDiagram": {
     "open": "Criar diagrama com IA",

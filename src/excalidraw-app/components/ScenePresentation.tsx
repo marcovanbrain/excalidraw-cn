@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Dialog } from "../../components/Dialog";
 import { ExcalidrawImperativeAPI } from "../../types";
 import { t } from "../../i18n";
+import { isInitializedImageElement } from "../../element/typeChecks";
+import { exportToCanvas } from "../../scene/export";
 import {
   getContainerListFromStorage,
   getContainerNameFromStorage,
@@ -9,6 +11,13 @@ import {
   setContainerNameToStorage,
   setElementsToStorage,
 } from "../data/localStorage";
+import { LocalData } from "../data/LocalData";
+import {
+  buildPresentationPdf,
+  buildPresentationPptx,
+  downloadPresentationFile,
+  PresentationImage,
+} from "../data/presentationExport";
 import "./ScenePresentation.scss";
 
 export const ScenePresentation = ({
@@ -28,6 +37,7 @@ export const ScenePresentation = ({
   const [currentIndex, setCurrentIndex] = useState(0);
   const [returnScene, setReturnScene] = useState("");
   const [isPresenting, setIsPresenting] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -142,6 +152,98 @@ export const ScenePresentation = ({
     loadSceneAt(startingIndex, scenes);
   };
 
+  const exportSelectedScenes = async (format: "pdf" | "pptx") => {
+    if (!excalidrawAPI || !selectedScenes.length || isExporting) {
+      return;
+    }
+    setError("");
+    setIsExporting(true);
+    try {
+      const appState = excalidrawAPI.getAppState();
+      const pages: PresentationImage[] = [];
+      const scenes = availableScenes.filter((scene) =>
+        selectedScenes.includes(scene),
+      );
+      for (const scene of scenes) {
+        const elements = getElementsFromStorage(scene).filter(
+          (element) => !element.isDeleted,
+        );
+        const imageIds = elements
+          .filter(isInitializedImageElement)
+          .map((element) => element.fileId);
+        const { loadedFiles } = await LocalData.fileStorage.getFiles(imageIds);
+        const files = Object.fromEntries(
+          loadedFiles.map((file) => [file.id, file]),
+        );
+        const canvas = await exportToCanvas(
+          elements,
+          appState,
+          files,
+          {
+            exportBackground: true,
+            viewBackgroundColor: "#ffffff",
+            exportPadding: 32,
+          },
+          (width, height) => {
+            const scale = Math.min(1, 1600 / width, 900 / height);
+            const output = document.createElement("canvas");
+            output.width = Math.max(1, Math.floor(width * scale));
+            output.height = Math.max(1, Math.floor(height * scale));
+            return { canvas: output, scale };
+          },
+        );
+        const pageCanvas = document.createElement("canvas");
+        pageCanvas.width = 1600;
+        pageCanvas.height = 900;
+        const context = pageCanvas.getContext("2d");
+        if (!context) {
+          throw new Error("Unable to create presentation page.");
+        }
+        context.fillStyle = "#ffffff";
+        context.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
+        const fit = Math.min(
+          pageCanvas.width / canvas.width,
+          pageCanvas.height / canvas.height,
+        );
+        const drawWidth = canvas.width * fit;
+        const drawHeight = canvas.height * fit;
+        context.drawImage(
+          canvas,
+          (pageCanvas.width - drawWidth) / 2,
+          (pageCanvas.height - drawHeight) / 2,
+          drawWidth,
+          drawHeight,
+        );
+        const jpeg = await new Promise<Uint8Array>((resolve, reject) => {
+          pageCanvas.toBlob(
+            (blob) => {
+              if (!blob) {
+                reject(new Error("Unable to encode presentation page."));
+                return;
+              }
+              void blob
+                .arrayBuffer()
+                .then((buffer) => resolve(new Uint8Array(buffer)));
+            },
+            "image/jpeg",
+            0.92,
+          );
+        });
+        pages.push({ name: scene, width: 1600, height: 900, jpeg });
+      }
+      const blob =
+        format === "pdf"
+          ? buildPresentationPdf(pages)
+          : buildPresentationPptx(pages);
+      downloadPresentationFile(blob, `excalidraw-presentation.${format}`);
+    } catch (cause) {
+      console.error("Failed to export presentation", cause);
+      setError(t("presentation.exportError"));
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   if (isPresenting) {
     return (
       <div
@@ -215,6 +317,28 @@ export const ScenePresentation = ({
           ))}
         </div>
         {error && <p className="ScenePresentationDialog__error">{error}</p>}
+        <div className="ScenePresentationDialog__exports">
+          <button
+            className="excalidraw-button"
+            type="button"
+            disabled={!selectedScenes.length || !excalidrawAPI || isExporting}
+            onClick={() => void exportSelectedScenes("pdf")}
+          >
+            {isExporting
+              ? t("presentation.exporting")
+              : t("presentation.exportPdf")}
+          </button>
+          <button
+            className="excalidraw-button"
+            type="button"
+            disabled={!selectedScenes.length || !excalidrawAPI || isExporting}
+            onClick={() => void exportSelectedScenes("pptx")}
+          >
+            {isExporting
+              ? t("presentation.exporting")
+              : t("presentation.exportPptx")}
+          </button>
+        </div>
         <button
           className="excalidraw-button ScenePresentationDialog__start"
           type="button"
