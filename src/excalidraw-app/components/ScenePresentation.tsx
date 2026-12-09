@@ -3,7 +3,7 @@ import { Dialog } from "../../components/Dialog";
 import { ExcalidrawImperativeAPI } from "../../types";
 import { t } from "../../i18n";
 import { isInitializedImageElement } from "../../element/typeChecks";
-import { exportToCanvas } from "../../scene/export";
+import { exportToCanvas, exportToSvg } from "../../scene/export";
 import {
   getContainerListFromStorage,
   getContainerNameFromStorage,
@@ -15,6 +15,7 @@ import { LocalData } from "../data/LocalData";
 import {
   buildPresentationPdf,
   buildPresentationPptx,
+  buildPresentationSvgZip,
   downloadPresentationFile,
   PresentationImage,
 } from "../data/presentationExport";
@@ -152,7 +153,7 @@ export const ScenePresentation = ({
     loadSceneAt(startingIndex, scenes);
   };
 
-  const exportSelectedScenes = async (format: "pdf" | "pptx") => {
+  const exportSelectedScenes = async (format: "pdf" | "pptx" | "svg") => {
     if (!excalidrawAPI || !selectedScenes.length || isExporting) {
       return;
     }
@@ -161,6 +162,7 @@ export const ScenePresentation = ({
     try {
       const appState = excalidrawAPI.getAppState();
       const pages: PresentationImage[] = [];
+      const svgScenes: string[] = [];
       const scenes = availableScenes.filter((scene) =>
         selectedScenes.includes(scene),
       );
@@ -175,6 +177,20 @@ export const ScenePresentation = ({
         const files = Object.fromEntries(
           loadedFiles.map((file) => [file.id, file]),
         );
+        if (format === "svg") {
+          const svg = await exportToSvg(
+            elements,
+            {
+              ...appState,
+              exportBackground: true,
+              exportEmbedScene: false,
+              viewBackgroundColor: "#ffffff",
+            },
+            files,
+          );
+          svgScenes.push(svg.outerHTML);
+          continue;
+        }
         const canvas = await exportToCanvas(
           elements,
           appState,
@@ -232,10 +248,17 @@ export const ScenePresentation = ({
         pages.push({ name: scene, width: 1600, height: 900, jpeg });
       }
       const blob =
-        format === "pdf"
+        format === "svg"
+          ? buildPresentationSvgZip(svgScenes)
+          : format === "pdf"
           ? buildPresentationPdf(pages)
           : buildPresentationPptx(pages);
-      downloadPresentationFile(blob, `excalidraw-presentation.${format}`);
+      downloadPresentationFile(
+        blob,
+        format === "svg"
+          ? "excalidraw-scenes-svg.zip"
+          : `excalidraw-presentation.${format}`,
+      );
     } catch (cause) {
       console.error("Failed to export presentation", cause);
       setError(t("presentation.exportError"));
@@ -318,6 +341,16 @@ export const ScenePresentation = ({
         </div>
         {error && <p className="ScenePresentationDialog__error">{error}</p>}
         <div className="ScenePresentationDialog__exports">
+          <button
+            className="excalidraw-button"
+            type="button"
+            disabled={!selectedScenes.length || !excalidrawAPI || isExporting}
+            onClick={() => void exportSelectedScenes("svg")}
+          >
+            {isExporting
+              ? t("presentation.exporting")
+              : t("presentation.exportSvg")}
+          </button>
           <button
             className="excalidraw-button"
             type="button"

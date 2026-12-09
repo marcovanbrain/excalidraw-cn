@@ -193,6 +193,17 @@ const createStoredZip = (entries: ZipEntry[]) => {
   return concatenate([...localParts, centralDirectory, endRecord]);
 };
 
+export const buildPresentationSvgZip = (svgScenes: string[]) => {
+  if (!svgScenes.length) {
+    throw new Error("Select at least one scene to export.");
+  }
+  const entries = svgScenes.map((svg, index) => ({
+    name: `scene-${String(index + 1).padStart(2, "0")}.svg`,
+    data: textBytes(svg),
+  }));
+  return new Blob([createStoredZip(entries)], { type: "application/zip" });
+};
+
 export const buildPresentationPptx = (pages: PresentationImage[]) => {
   if (!pages.length) {
     throw new Error("Select at least one scene to export.");

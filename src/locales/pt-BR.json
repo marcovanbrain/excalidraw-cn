@@ -539,6 +539,7 @@
     "exit": "Sair da apresentação",
     "previous": "Cena anterior",
     "next": "Próxima cena",
+    "exportSvg": "Exportar SVG para Figma",
     "exportPdf": "Exportar PDF",
     "exportPptx": "Exportar PPTX",
     "exporting": "Exportando…",

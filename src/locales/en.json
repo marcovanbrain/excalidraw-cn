@@ -544,6 +544,7 @@
     "exit": "Exit presentation",
     "previous": "Previous scene",
     "next": "Next scene",
+    "exportSvg": "Export SVG for Figma",
     "exportPdf": "Export PDF",
     "exportPptx": "Export PPTX",
     "exporting": "Exporting…",
