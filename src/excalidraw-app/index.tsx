@@ -23,6 +23,7 @@ import { useCallbackRefState } from "../hooks/useCallbackRefState";
 import { t } from "../i18n";
 import { AIDiagramDialog } from "./components/AIDiagramDialog";
 import { EditorCommandDialog } from "./components/EditorCommandDialog";
+import { CloudWorkspaceDialog } from "./components/CloudWorkspaceDialog";
 import {
   Excalidraw,
   defaultLang,
@@ -79,6 +80,7 @@ import { updateStaleImageStatuses } from "./data/FileManager";
 import { newElementWith } from "../element/mutateElement";
 import { isInitializedImageElement } from "../element/typeChecks";
 import { loadFilesFromFirebase } from "./data/firebase";
+import { loadCloudScene } from "./data/cloudScenes";
 import { LocalData } from "./data/LocalData";
 import { saveLibraryItemsToStorage } from "./data/libraryStorage";
 import { isBrowserStorageStateNewer } from "./data/tabSync";
@@ -114,6 +116,9 @@ const initializeScene = async (opts: {
   const jsonBackendMatch = window.location.hash.match(
     /^#json=([a-zA-Z0-9_-]+),([a-zA-Z0-9_-]+)$/,
   );
+  const cloudSceneMatch = window.location.hash.match(
+    /^#cloud=([a-zA-Z0-9_-]+),([a-zA-Z0-9_-]+)$/,
+  );
   const externalUrlMatch = window.location.hash.match(/^#url=(.*)$/);
 
   const localDataState = importFromLocalStorage();
@@ -123,7 +128,48 @@ const initializeScene = async (opts: {
   } = await loadScene(null, null, localDataState);
 
   let roomLinkData = getCollaborationLinkData(window.location.href);
-  const isExternalScene = !!(id || jsonBackendMatch || roomLinkData);
+  const isExternalScene = !!(
+    id ||
+    jsonBackendMatch ||
+    roomLinkData ||
+    cloudSceneMatch
+  );
+
+  if (cloudSceneMatch) {
+    if (
+      !scene.elements.length ||
+      window.confirm(t("alerts.loadSceneOverridePrompt"))
+    ) {
+      const { metadata, payload } = await loadCloudScene(
+        cloudSceneMatch[1],
+        cloudSceneMatch[2],
+      );
+      opts.excalidrawAPI.resetScene();
+      opts.excalidrawAPI.addFiles(Object.values(payload.files));
+      return {
+        scene: {
+          elements: payload.elements,
+          appState: {
+            ...payload.appState,
+            viewModeEnabled:
+              metadata.publicRead ||
+              searchParams.get("view") === "1" ||
+              searchParams.get("embed") === "1",
+            selectedElementIds: {},
+            isLoading: false,
+          },
+          scrollToContent: true,
+        },
+        isExternalScene: false,
+      };
+    }
+    window.history.replaceState(
+      {},
+      APP_NAME,
+      `${window.location.pathname}${window.location.search}`,
+    );
+    return { scene, isExternalScene: false };
+  }
   if (isExternalScene) {
     if (
       // don't prompt if scene is empty
@@ -269,6 +315,7 @@ const ExcalidrawWrapper = () => {
   const [editorDialogMode, setEditorDialogMode] = useState<
     "commands" | "search" | null
   >(null);
+  const [cloudWorkspaceOpen, setCloudWorkspaceOpen] = useState(false);
   const [isCollaborating] = useAtomWithInitialValue(isCollaboratingAtom, () => {
     return isCollaborationLink(window.location.href);
   });
@@ -697,6 +744,7 @@ const ExcalidrawWrapper = () => {
           onAIDiagramClick={() => setAIDiagramDialogShown(true)}
           onSearchClick={() => setEditorDialogMode("search")}
           onCommandPaletteClick={() => setEditorDialogMode("commands")}
+          onCloudWorkspaceClick={() => setCloudWorkspaceOpen(true)}
         />
         <AppWelcomeScreen setCollabDialogShown={setCollabDialogShown} />
         <AppFooter />
@@ -713,6 +761,11 @@ const ExcalidrawWrapper = () => {
         onModeChange={setEditorDialogMode}
         onOpenAI={() => setAIDiagramDialogShown(true)}
         onOpenCollaboration={() => setCollabDialogShown(true)}
+        excalidrawAPI={excalidrawAPI || null}
+      />
+      <CloudWorkspaceDialog
+        isOpen={cloudWorkspaceOpen}
+        onClose={() => setCloudWorkspaceOpen(false)}
         excalidrawAPI={excalidrawAPI || null}
       />
       {errorMessage && (

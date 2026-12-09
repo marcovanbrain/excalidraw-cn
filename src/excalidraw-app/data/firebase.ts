@@ -69,7 +69,7 @@ const _getFirebase = async (): Promise<
 
 // -----------------------------------------------------------------------------
 
-const loadFirestore = async () => {
+export const loadFirestore = async () => {
   const firebase = await _getFirebase();
   if (!firestorePromise) {
     firestorePromise = import(
@@ -80,6 +80,12 @@ const loadFirestore = async () => {
     await firestorePromise;
     firestorePromise = true;
   }
+  return firebase;
+};
+
+export const loadFirebaseAuth = async () => {
+  const firebase = await _getFirebase();
+  await import(/* webpackChunkName: "firebase-auth" */ "firebase/auth");
   return firebase;
 };
 

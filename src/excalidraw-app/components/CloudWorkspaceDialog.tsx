@@ -1,0 +1,597 @@
+import React, { useEffect, useState } from "react";
+import { copyTextToSystemClipboard } from "../../clipboard";
+import { Dialog } from "../../components/Dialog";
+import { ExcalidrawImperativeAPI } from "../../types";
+import { t } from "../../i18n";
+import {
+  CloudSceneMetadata,
+  createCloudAccount,
+  createCloudFolder,
+  createCloudScene,
+  deleteCloudScene,
+  getStoredCloudSceneKey,
+  listCloudFolders,
+  listCloudScenes,
+  loadCloudSceneIntoCanvas,
+  makeCloudReadOnlyLink,
+  makeCloudScenePrivate,
+  sendCloudPasswordReset,
+  setCloudSceneMember,
+  signInToCloud,
+  signOutFromCloud,
+  subscribeToCloudAuth,
+  updateCloudSceneFromCanvas,
+} from "../data/cloudScenes";
+import "./CloudWorkspaceDialog.scss";
+
+const ACTIVE_SCENE_KEY = "excalidraw_cloud_active_scene";
+
+type CloudUser = { uid: string; email: string | null };
+type CloudFolder = { id: string; name: string };
+
+export const CloudWorkspaceDialog = ({
+  isOpen,
+  onClose,
+  excalidrawAPI,
+}: {
+  isOpen: boolean;
+  onClose: () => void;
+  excalidrawAPI: ExcalidrawImperativeAPI | null;
+}) => {
+  const [user, setUser] = useState<CloudUser | null>(null);
+  const [isCheckingAuth, setIsCheckingAuth] = useState(true);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [createAccount, setCreateAccount] = useState(false);
+  const [sceneName, setSceneName] = useState("");
+  const [folderName, setFolderName] = useState("");
+  const [folderId, setFolderId] = useState("");
+  const [scenes, setScenes] = useState<CloudSceneMetadata[]>([]);
+  const [folders, setFolders] = useState<CloudFolder[]>([]);
+  const [selectedScene, setSelectedScene] = useState<CloudSceneMetadata | null>(
+    null,
+  );
+  const [memberUid, setMemberUid] = useState("");
+  const [memberRole, setMemberRole] = useState<"view" | "edit">("view");
+  const [activeSceneId, setActiveSceneId] = useState(
+    () => localStorage.getItem(ACTIVE_SCENE_KEY) || "",
+  );
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+    let cancelled = false;
+    let unsubscribe: (() => void) | undefined;
+    setIsCheckingAuth(true);
+    subscribeToCloudAuth((authUser) => {
+      if (!cancelled) {
+        setUser(authUser ? { uid: authUser.uid, email: authUser.email } : null);
+        setIsCheckingAuth(false);
+      }
+    })
+      .then((stopWatching) => {
+        if (cancelled) {
+          stopWatching();
+        } else {
+          unsubscribe = stopWatching;
+        }
+      })
+      .catch((authError) => {
+        if (!cancelled) {
+          setError(
+            authError instanceof Error ? authError.message : String(authError),
+          );
+          setIsCheckingAuth(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+      unsubscribe?.();
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || !user) {
+      setScenes([]);
+      setFolders([]);
+      return;
+    }
+    let cancelled = false;
+    setBusy(true);
+    Promise.all([listCloudScenes(user.uid), listCloudFolders(user.uid)])
+      .then(([cloudScenes, cloudFolders]) => {
+        if (!cancelled) {
+          setScenes(cloudScenes);
+          setFolders(cloudFolders);
+          if (!sceneName && excalidrawAPI) {
+            setSceneName(excalidrawAPI.getAppState().name);
+          }
+        }
+      })
+      .catch((loadError) => {
+        if (!cancelled) {
+          setError(
+            loadError instanceof Error ? loadError.message : String(loadError),
+          );
+        }
+      })
+      .finally(() => !cancelled && setBusy(false));
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, user, excalidrawAPI, sceneName]);
+
+  if (!isOpen) {
+    return null;
+  }
+
+  const withBusyState = async (task: () => Promise<void>) => {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await task();
+    } catch (taskError) {
+      setError(
+        taskError instanceof Error ? taskError.message : String(taskError),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const refreshScenes = async () => {
+    if (!user) {
+      return;
+    }
+    setScenes(await listCloudScenes(user.uid));
+    setFolders(await listCloudFolders(user.uid));
+  };
+
+  const handleSaveScene = () =>
+    withBusyState(async () => {
+      if (!user || !excalidrawAPI) {
+        throw new Error(t("cloudWorkspace.canvasUnavailable"));
+      }
+      const saved = await createCloudScene(
+        user,
+        sceneName || excalidrawAPI.getAppState().name,
+        folderId || null,
+        excalidrawAPI,
+      );
+      localStorage.setItem(ACTIVE_SCENE_KEY, saved.id);
+      setActiveSceneId(saved.id);
+      await refreshScenes();
+      setNotice(t("cloudWorkspace.saved"));
+    });
+
+  const handleLoadScene = (scene: CloudSceneMetadata) =>
+    withBusyState(async () => {
+      if (!user || !excalidrawAPI) {
+        throw new Error(t("cloudWorkspace.canvasUnavailable"));
+      }
+      const key = getStoredCloudSceneKey(user.uid, scene.id);
+      if (!key) {
+        throw new Error(t("cloudWorkspace.keyMissing"));
+      }
+      await loadCloudSceneIntoCanvas(excalidrawAPI, scene.id, key);
+      localStorage.setItem(ACTIVE_SCENE_KEY, scene.id);
+      setActiveSceneId(scene.id);
+      setNotice(t("cloudWorkspace.loaded"));
+      onClose();
+    });
+
+  const handleUpdateScene = (scene: CloudSceneMetadata) =>
+    withBusyState(async () => {
+      if (!user || !excalidrawAPI) {
+        throw new Error(t("cloudWorkspace.canvasUnavailable"));
+      }
+      await updateCloudSceneFromCanvas(user.uid, scene.id, excalidrawAPI);
+      await refreshScenes();
+      setNotice(t("cloudWorkspace.updated"));
+    });
+
+  const handleShareScene = (scene: CloudSceneMetadata) =>
+    withBusyState(async () => {
+      const link = await makeCloudReadOnlyLink(scene.id);
+      await copyTextToSystemClipboard(link);
+      setNotice(t("cloudWorkspace.linkCopied"));
+      await refreshScenes();
+    });
+
+  const handleEmbedScene = (scene: CloudSceneMetadata) =>
+    withBusyState(async () => {
+      const link = await makeCloudReadOnlyLink(scene.id);
+      const embedLink = link.replace("?view=1", "?view=1&embed=1");
+      await copyTextToSystemClipboard(
+        `<iframe src="${embedLink}" width="100%" height="600" frameborder="0" allowfullscreen></iframe>`,
+      );
+      setNotice(t("cloudWorkspace.embedCopied"));
+    });
+
+  const handleRevokePublicLink = (scene: CloudSceneMetadata) =>
+    withBusyState(async () => {
+      if (!user) {
+        return;
+      }
+      await makeCloudScenePrivate(scene.id, user.uid);
+      await refreshScenes();
+      setNotice(t("cloudWorkspace.publicLinkRevoked"));
+    });
+
+  const handleDeleteScene = (scene: CloudSceneMetadata) =>
+    withBusyState(async () => {
+      if (!user) {
+        return;
+      }
+      await deleteCloudScene(user.uid, scene.id);
+      if (activeSceneId === scene.id) {
+        localStorage.removeItem(ACTIVE_SCENE_KEY);
+        setActiveSceneId("");
+      }
+      await refreshScenes();
+      setSelectedScene(null);
+    });
+
+  const handleCreateFolder = () =>
+    withBusyState(async () => {
+      if (!user) {
+        return;
+      }
+      const folder = await createCloudFolder(user.uid, folderName);
+      setFolderName("");
+      setFolders((current) =>
+        [...current, folder].sort((a, b) => a.name.localeCompare(b.name)),
+      );
+      setFolderId(folder.id);
+      setNotice(t("cloudWorkspace.folderCreated"));
+    });
+
+  const handleMemberChange = (
+    scene: CloudSceneMetadata,
+    role: "view" | "edit" | null,
+    uid?: string,
+  ) =>
+    withBusyState(async () => {
+      if (!user) {
+        return;
+      }
+      const targetUid = (uid || memberUid).trim();
+      if (!targetUid) {
+        throw new Error(t("cloudWorkspace.memberUidRequired"));
+      }
+      await setCloudSceneMember(user.uid, scene.id, targetUid, role);
+      setMemberUid("");
+      await refreshScenes();
+      setSelectedScene((current) =>
+        current?.id === scene.id
+          ? {
+              ...current,
+              members: { ...current.members, [targetUid]: role || "view" },
+            }
+          : current,
+      );
+      setNotice(t("cloudWorkspace.accessUpdated"));
+    });
+
+  const handleSignIn = () =>
+    withBusyState(async () => {
+      if (createAccount) {
+        await createCloudAccount(email, password);
+      } else {
+        await signInToCloud(email, password);
+      }
+    });
+
+  const handlePasswordReset = () =>
+    withBusyState(async () => {
+      if (!email.trim()) {
+        throw new Error(t("cloudWorkspace.emailRequired"));
+      }
+      await sendCloudPasswordReset(email);
+      setNotice(t("cloudWorkspace.resetSent"));
+    });
+
+  return (
+    <Dialog
+      onCloseRequest={onClose}
+      title={t("cloudWorkspace.title")}
+      closeOnClickOutside={!busy}
+    >
+      <div className="CloudWorkspaceDialog">
+        {isCheckingAuth ? (
+          <p>{t("cloudWorkspace.checkingAccount")}</p>
+        ) : !user ? (
+          <div className="CloudWorkspaceDialog__auth">
+            <p>{t("cloudWorkspace.authDescription")}</p>
+            <label htmlFor="cloud-email">{t("cloudWorkspace.email")}</label>
+            <input
+              id="cloud-email"
+              className="CloudWorkspaceDialog__input"
+              type="email"
+              autoComplete="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+            />
+            <label htmlFor="cloud-password">
+              {t("cloudWorkspace.password")}
+            </label>
+            <input
+              id="cloud-password"
+              className="CloudWorkspaceDialog__input"
+              type="password"
+              autoComplete={createAccount ? "new-password" : "current-password"}
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+            />
+            <div className="CloudWorkspaceDialog__actions">
+              <button
+                className="excalidraw-button"
+                type="button"
+                onClick={handlePasswordReset}
+              >
+                {t("cloudWorkspace.resetPassword")}
+              </button>
+              <button
+                className="excalidraw-button CloudWorkspaceDialog__primary"
+                type="button"
+                disabled={busy}
+                onClick={handleSignIn}
+              >
+                {createAccount
+                  ? t("cloudWorkspace.createAccount")
+                  : t("cloudWorkspace.signIn")}
+              </button>
+            </div>
+            <button
+              className="CloudWorkspaceDialog__textButton"
+              type="button"
+              onClick={() => setCreateAccount(!createAccount)}
+            >
+              {createAccount
+                ? t("cloudWorkspace.haveAccount")
+                : t("cloudWorkspace.needAccount")}
+            </button>
+          </div>
+        ) : (
+          <>
+            <div className="CloudWorkspaceDialog__account">
+              <span>{user.email || user.uid}</span>
+              <button
+                className="CloudWorkspaceDialog__textButton"
+                type="button"
+                onClick={() => withBusyState(signOutFromCloud)}
+              >
+                {t("cloudWorkspace.signOut")}
+              </button>
+            </div>
+            <p className="CloudWorkspaceDialog__hint">
+              {t("cloudWorkspace.encryptionNote")}
+            </p>
+
+            <section className="CloudWorkspaceDialog__section">
+              <h3>{t("cloudWorkspace.saveTitle")}</h3>
+              <label htmlFor="cloud-scene-name">
+                {t("cloudWorkspace.sceneName")}
+              </label>
+              <input
+                id="cloud-scene-name"
+                className="CloudWorkspaceDialog__input"
+                value={sceneName}
+                onChange={(event) => setSceneName(event.target.value)}
+                placeholder={t("cloudWorkspace.sceneNamePlaceholder")}
+              />
+              <label htmlFor="cloud-scene-folder">
+                {t("cloudWorkspace.folder")}
+              </label>
+              <select
+                id="cloud-scene-folder"
+                className="CloudWorkspaceDialog__input"
+                value={folderId}
+                onChange={(event) => setFolderId(event.target.value)}
+              >
+                <option value="">{t("cloudWorkspace.noFolder")}</option>
+                {folders.map((folder) => (
+                  <option key={folder.id} value={folder.id}>
+                    {folder.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                className="excalidraw-button CloudWorkspaceDialog__primary"
+                type="button"
+                disabled={busy || !sceneName.trim()}
+                onClick={handleSaveScene}
+              >
+                {t("cloudWorkspace.saveCurrent")}
+              </button>
+              <div className="CloudWorkspaceDialog__folderRow">
+                <input
+                  className="CloudWorkspaceDialog__input"
+                  value={folderName}
+                  onChange={(event) => setFolderName(event.target.value)}
+                  placeholder={t("cloudWorkspace.newFolder")}
+                  aria-label={t("cloudWorkspace.newFolder")}
+                />
+                <button
+                  className="excalidraw-button"
+                  type="button"
+                  disabled={busy || !folderName.trim()}
+                  onClick={handleCreateFolder}
+                >
+                  {t("cloudWorkspace.createFolder")}
+                </button>
+              </div>
+            </section>
+
+            <section className="CloudWorkspaceDialog__section">
+              <h3>{t("cloudWorkspace.scenesTitle")}</h3>
+              {busy && <p>{t("cloudWorkspace.loading")}</p>}
+              {!busy && !scenes.length && <p>{t("cloudWorkspace.noScenes")}</p>}
+              <div className="CloudWorkspaceDialog__sceneList">
+                {scenes.map((scene) => (
+                  <article
+                    className="CloudWorkspaceDialog__scene"
+                    key={scene.id}
+                  >
+                    <div className="CloudWorkspaceDialog__sceneTitle">
+                      <strong>{scene.name}</strong>
+                      <span>
+                        {folders.find((folder) => folder.id === scene.folderId)
+                          ?.name || t("cloudWorkspace.noFolder")}
+                      </span>
+                    </div>
+                    <div className="CloudWorkspaceDialog__actions">
+                      <button
+                        className="excalidraw-button"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => handleLoadScene(scene)}
+                      >
+                        {t("cloudWorkspace.open")}
+                      </button>
+                      {activeSceneId === scene.id && (
+                        <button
+                          className="excalidraw-button"
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleUpdateScene(scene)}
+                        >
+                          {t("cloudWorkspace.update")}
+                        </button>
+                      )}
+                      <button
+                        className="excalidraw-button"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => handleShareScene(scene)}
+                      >
+                        {t("cloudWorkspace.shareLink")}
+                      </button>
+                      <button
+                        className="excalidraw-button"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => handleEmbedScene(scene)}
+                      >
+                        {t("cloudWorkspace.embed")}
+                      </button>
+                      {scene.publicRead && (
+                        <button
+                          className="excalidraw-button"
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleRevokePublicLink(scene)}
+                        >
+                          {t("cloudWorkspace.revokePublicLink")}
+                        </button>
+                      )}
+                      <button
+                        className="excalidraw-button"
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          setSelectedScene(
+                            selectedScene?.id === scene.id ? null : scene,
+                          )
+                        }
+                      >
+                        {t("cloudWorkspace.access")}
+                      </button>
+                      <button
+                        className="excalidraw-button CloudWorkspaceDialog__danger"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => handleDeleteScene(scene)}
+                      >
+                        {t("cloudWorkspace.delete")}
+                      </button>
+                    </div>
+                    {selectedScene?.id === scene.id && (
+                      <div className="CloudWorkspaceDialog__members">
+                        <p>{t("cloudWorkspace.accessByUid")}</p>
+                        {Object.entries(scene.members || {}).map(
+                          ([uid, role]) => (
+                            <div
+                              className="CloudWorkspaceDialog__member"
+                              key={uid}
+                            >
+                              <span>
+                                {uid} ·{" "}
+                                {role === "edit"
+                                  ? t("cloudWorkspace.editor")
+                                  : t("cloudWorkspace.viewer")}
+                              </span>
+                              <button
+                                className="CloudWorkspaceDialog__textButton"
+                                type="button"
+                                onClick={() =>
+                                  handleMemberChange(scene, null, uid)
+                                }
+                              >
+                                {t("cloudWorkspace.removeAccess")}
+                              </button>
+                            </div>
+                          ),
+                        )}
+                        <input
+                          className="CloudWorkspaceDialog__input"
+                          value={memberUid}
+                          onChange={(event) => setMemberUid(event.target.value)}
+                          placeholder={t("cloudWorkspace.memberUid")}
+                          aria-label={t("cloudWorkspace.memberUid")}
+                        />
+                        <div className="CloudWorkspaceDialog__folderRow">
+                          <select
+                            className="CloudWorkspaceDialog__input"
+                            value={memberRole}
+                            onChange={(event) =>
+                              setMemberRole(
+                                event.target.value as "view" | "edit",
+                              )
+                            }
+                            aria-label={t("cloudWorkspace.accessRole")}
+                          >
+                            <option value="view">
+                              {t("cloudWorkspace.viewer")}
+                            </option>
+                            <option value="edit">
+                              {t("cloudWorkspace.editor")}
+                            </option>
+                          </select>
+                          <button
+                            className="excalidraw-button"
+                            type="button"
+                            onClick={() =>
+                              handleMemberChange(scene, memberRole)
+                            }
+                          >
+                            {t("cloudWorkspace.grantAccess")}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </article>
+                ))}
+              </div>
+            </section>
+          </>
+        )}
+        {error && (
+          <p className="CloudWorkspaceDialog__error" role="alert">
+            {error}
+          </p>
+        )}
+        {notice && (
+          <p className="CloudWorkspaceDialog__notice" role="status">
+            {notice}
+          </p>
+        )}
+      </div>
+    </Dialog>
+  );
+};

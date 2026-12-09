@@ -10,6 +10,7 @@ export const AppMainMenu: React.FC<{
   onAIDiagramClick: () => void;
   onSearchClick: () => void;
   onCommandPaletteClick: () => void;
+  onCloudWorkspaceClick: () => void;
 }> = React.memo((props) => {
   return (
     <MainMenu>
@@ -34,6 +35,12 @@ export const AppMainMenu: React.FC<{
         onSelect={props.onCommandPaletteClick}
       >
         {t("editor.commandPalette")}
+      </MainMenu.Item>
+      <MainMenu.Item
+        icon={<span aria-hidden="true">☁</span>}
+        onSelect={props.onCloudWorkspaceClick}
+      >
+        {t("cloudWorkspace.menu")}
       </MainMenu.Item>
       <MainMenu.Item
         icon={<span aria-hidden="true">✦</span>}
