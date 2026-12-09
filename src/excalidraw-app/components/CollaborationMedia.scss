@@ -1,0 +1,45 @@
+.CollaborationMedia {
+  position: fixed;
+  z-index: 100;
+  right: 1rem;
+  bottom: 4.5rem;
+  max-width: min(28rem, calc(100vw - 2rem));
+  padding: 0.5rem;
+  border: 1px solid var(--default-border-color);
+  border-radius: 0.75rem;
+  background: var(--island-bg-color);
+  color: var(--text-primary-color);
+  box-shadow: 0 2px 12px rgb(0 0 0 / 18%);
+
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  &__streams {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+  }
+
+  &__stream video {
+    display: block;
+    width: min(20rem, calc(100vw - 3rem));
+    max-height: 12rem;
+    border-radius: 0.5rem;
+    background: #111;
+  }
+
+  p {
+    margin: 0.5rem 0 0;
+    color: #c92a2a;
+    font-size: 0.8rem;
+  }
+
+  .CollaborationMedia__notice {
+    color: var(--text-secondary-color);
+    font-size: 0.75rem;
+  }
+}

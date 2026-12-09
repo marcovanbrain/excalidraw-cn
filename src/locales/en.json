@@ -551,6 +551,20 @@
     "exporting": "Exporting…",
     "exportError": "Could not export the presentation. Please try again."
   },
+  "media": {
+    "title": "Audio and screen sharing",
+    "startVoice": "Start voice call",
+    "shareScreen": "Share screen",
+    "mute": "Mute microphone",
+    "unmute": "Unmute microphone",
+    "stop": "End call",
+    "remoteScreen": "Screen shared by a participant",
+    "connectionNotice": "Some networks may require a TURN server; calls can fail when direct connections are blocked.",
+    "peerLimitWarning": "Audio and screen sharing support up to 5 other participants.",
+    "errorMicrophone": "Could not access the microphone. Check your browser permissions.",
+    "errorScreen": "Could not share the screen. Check your browser permissions.",
+    "errorConnection": "The audio or video connection failed. Try joining the room again."
+  },
   "aiDiagram": {
     "open": "Create diagram with AI",
     "title": "Create a diagram with AI",

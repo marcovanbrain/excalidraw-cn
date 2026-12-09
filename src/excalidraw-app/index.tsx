@@ -25,6 +25,7 @@ import { AIDiagramDialog } from "./components/AIDiagramDialog";
 import { EditorCommandDialog } from "./components/EditorCommandDialog";
 import { CloudWorkspaceDialog } from "./components/CloudWorkspaceDialog";
 import { ScenePresentation } from "./components/ScenePresentation";
+import { CollaborationMedia } from "./components/CollaborationMedia";
 import {
   Excalidraw,
   defaultLang,
@@ -832,6 +833,10 @@ const ExcalidrawWrapper = () => {
         <AppFooter />
       </Excalidraw>
       {excalidrawAPI && <Collab excalidrawAPI={excalidrawAPI} />}
+      <CollaborationMedia
+        collabAPI={collabAPI}
+        isCollaborating={isCollaborating}
+      />
       <AIDiagramDialog
         isOpen={aiDiagramDialogShown}
         onClose={() => setAIDiagramDialogShown(false)}

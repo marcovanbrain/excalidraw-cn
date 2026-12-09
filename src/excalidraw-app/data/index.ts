@@ -98,6 +98,13 @@ export type EncryptedData = {
   iv: Uint8Array;
 };
 
+export type CollaborationMediaSignal = {
+  type: "offer" | "answer" | "candidate" | "renegotiate" | "hangup";
+  description?: RTCSessionDescriptionInit;
+  candidate?: RTCIceCandidateInit;
+  mediaKinds?: Array<"audio" | "video">;
+};
+
 export type SocketUpdateDataSource = {
   SCENE_INIT: {
     type: "SCENE_INIT";
@@ -127,6 +134,14 @@ export type SocketUpdateDataSource = {
       socketId: string;
       userState: UserIdleState;
       username: string;
+    };
+  };
+  MEDIA_SIGNAL: {
+    type: "MEDIA_SIGNAL";
+    payload: {
+      from: string;
+      to: string;
+      signal: CollaborationMediaSignal;
     };
   };
 };

@@ -546,6 +546,20 @@
     "exporting": "Exportando…",
     "exportError": "Não foi possível exportar a apresentação. Tente novamente."
   },
+  "media": {
+    "title": "Áudio e compartilhamento de tela",
+    "startVoice": "Iniciar chamada de voz",
+    "shareScreen": "Compartilhar tela",
+    "mute": "Silenciar microfone",
+    "unmute": "Ativar microfone",
+    "stop": "Encerrar chamada",
+    "remoteScreen": "Tela compartilhada por um participante",
+    "connectionNotice": "Algumas redes podem exigir um servidor TURN; a chamada pode falhar se conexões diretas forem bloqueadas.",
+    "peerLimitWarning": "Áudio e tela suportam até 5 participantes além de você.",
+    "errorMicrophone": "Não foi possível acessar o microfone. Verifique as permissões do navegador.",
+    "errorScreen": "Não foi possível compartilhar a tela. Verifique as permissões do navegador.",
+    "errorConnection": "A conexão de áudio ou vídeo falhou. Tente entrar novamente na sala."
+  },
   "aiDiagram": {
     "open": "Criar diagrama com IA",
     "title": "Criar diagrama com IA",
