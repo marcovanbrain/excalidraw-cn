@@ -3,6 +3,7 @@ import { Dialog } from "../../components/Dialog";
 import { ExcalidrawImperativeAPI } from "../../types";
 import { t } from "../../i18n";
 import { isInitializedImageElement } from "../../element/typeChecks";
+import { serializeAsJSON } from "../../data/json";
 import { exportToCanvas, exportToSvg } from "../../scene/export";
 import {
   getContainerListFromStorage,
@@ -14,6 +15,7 @@ import {
 import { LocalData } from "../data/LocalData";
 import {
   buildPresentationPdf,
+  buildPresentationSceneZip,
   buildPresentationPptx,
   buildPresentationSvgZip,
   downloadPresentationFile,
@@ -153,7 +155,9 @@ export const ScenePresentation = ({
     loadSceneAt(startingIndex, scenes);
   };
 
-  const exportSelectedScenes = async (format: "pdf" | "pptx" | "svg") => {
+  const exportSelectedScenes = async (
+    format: "pdf" | "pptx" | "svg" | "excalidraw",
+  ) => {
     if (!excalidrawAPI || !selectedScenes.length || isExporting) {
       return;
     }
@@ -163,6 +167,7 @@ export const ScenePresentation = ({
       const appState = excalidrawAPI.getAppState();
       const pages: PresentationImage[] = [];
       const svgScenes: string[] = [];
+      const nativeScenes: string[] = [];
       const scenes = availableScenes.filter((scene) =>
         selectedScenes.includes(scene),
       );
@@ -177,6 +182,17 @@ export const ScenePresentation = ({
         const files = Object.fromEntries(
           loadedFiles.map((file) => [file.id, file]),
         );
+        if (format === "excalidraw") {
+          nativeScenes.push(
+            serializeAsJSON(
+              elements,
+              { ...appState, name: scene },
+              files,
+              "local",
+            ),
+          );
+          continue;
+        }
         if (format === "svg") {
           const svg = await exportToSvg(
             elements,
@@ -248,14 +264,18 @@ export const ScenePresentation = ({
         pages.push({ name: scene, width: 1600, height: 900, jpeg });
       }
       const blob =
-        format === "svg"
+        format === "excalidraw"
+          ? buildPresentationSceneZip(nativeScenes)
+          : format === "svg"
           ? buildPresentationSvgZip(svgScenes)
           : format === "pdf"
           ? buildPresentationPdf(pages)
           : buildPresentationPptx(pages);
       downloadPresentationFile(
         blob,
-        format === "svg"
+        format === "excalidraw"
+          ? "excalidraw-scenes.zip"
+          : format === "svg"
           ? "excalidraw-scenes-svg.zip"
           : `excalidraw-presentation.${format}`,
       );
@@ -341,6 +361,16 @@ export const ScenePresentation = ({
         </div>
         {error && <p className="ScenePresentationDialog__error">{error}</p>}
         <div className="ScenePresentationDialog__exports">
+          <button
+            className="excalidraw-button"
+            type="button"
+            disabled={!selectedScenes.length || !excalidrawAPI || isExporting}
+            onClick={() => void exportSelectedScenes("excalidraw")}
+          >
+            {isExporting
+              ? t("presentation.exporting")
+              : t("presentation.exportNative")}
+          </button>
           <button
             className="excalidraw-button"
             type="button"
