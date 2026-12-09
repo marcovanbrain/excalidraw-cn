@@ -1,0 +1,60 @@
+.AIDiagramDialog {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+
+  &__description,
+  &__hint {
+    margin: 0 0 0.5rem;
+    color: var(--color-gray-60);
+    font-size: 0.875rem;
+  }
+
+  &__label {
+    margin-top: 0.5rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+
+  &__input {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 2.5rem;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--color-gray-30);
+    border-radius: 0.5rem;
+    background: var(--island-bg-color);
+    color: var(--text-primary-color);
+    font: inherit;
+  }
+
+  &__textarea {
+    min-height: 5rem;
+    resize: vertical;
+  }
+
+  &__code {
+    font-family: var(--ui-font);
+    font-size: 0.8125rem;
+  }
+
+  &__primary {
+    align-self: flex-start;
+    border-color: #6965db;
+    background: #6965db;
+    color: #fff;
+  }
+
+  &__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+  }
+
+  &__error {
+    margin: 0.5rem 0 0;
+    color: #c92a2a;
+    font-size: 0.875rem;
+  }
+}

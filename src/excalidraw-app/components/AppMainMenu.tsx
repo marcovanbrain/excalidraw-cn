@@ -2,10 +2,14 @@ import React from "react";
 // import { PlusPromoIcon } from "../../components/icons";
 import { MainMenu } from "../../packages/excalidraw/index";
 import { LanguageList } from "./LanguageList";
+import { t } from "../../i18n";
 
 export const AppMainMenu: React.FC<{
   setCollabDialogShown: (toggle: boolean) => any;
   isCollaborating: boolean;
+  onAIDiagramClick: () => void;
+  onSearchClick: () => void;
+  onCommandPaletteClick: () => void;
 }> = React.memo((props) => {
   return (
     <MainMenu>
@@ -15,10 +19,28 @@ export const AppMainMenu: React.FC<{
       <MainMenu.DefaultItems.SaveToActiveFile />
       <MainMenu.DefaultItems.Export />
       <MainMenu.DefaultItems.SaveAsImage />
-      {/* <MainMenu.DefaultItems.LiveCollaborationTrigger
+      <MainMenu.DefaultItems.LiveCollaborationTrigger
         isCollaborating={props.isCollaborating}
         onSelect={() => props.setCollabDialogShown(true)}
-      /> */}
+      />
+      <MainMenu.Item
+        icon={<span aria-hidden="true">⌕</span>}
+        onSelect={props.onSearchClick}
+      >
+        {t("editor.searchCanvas")}
+      </MainMenu.Item>
+      <MainMenu.Item
+        icon={<span aria-hidden="true">⌘</span>}
+        onSelect={props.onCommandPaletteClick}
+      >
+        {t("editor.commandPalette")}
+      </MainMenu.Item>
+      <MainMenu.Item
+        icon={<span aria-hidden="true">✦</span>}
+        onSelect={props.onAIDiagramClick}
+      >
+        {t("aiDiagram.open")}
+      </MainMenu.Item>
 
       <MainMenu.DefaultItems.Help />
       <MainMenu.DefaultItems.ClearCanvas />

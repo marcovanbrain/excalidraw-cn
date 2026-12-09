@@ -446,6 +446,40 @@
     "e67700": "Amarelo 9",
     "d9480f": "Laranja 9"
   },
+  "editor": {
+    "commandPalette": "Paleta de comandos",
+    "commandPlaceholder": "Buscar comandos...",
+    "searchCanvas": "Pesquisar no canvas",
+    "searchPlaceholder": "Encontrar texto nesta cena...",
+    "searchPrompt": "Digite uma palavra ou frase para buscar na cena atual.",
+    "noSearchResults": "Nenhum texto correspondente foi encontrado."
+  },
+  "aiDiagram": {
+    "open": "Criar diagrama com IA",
+    "title": "Criar diagrama com IA",
+    "description": "Descreva o diagrama para gerar formas editáveis ou cole diretamente o código Mermaid de um fluxograma.",
+    "freeModel": "Modelo gratuito",
+    "apiKey": "Chave de API do OpenRouter",
+    "keyPlaceholder": "sk-or-v1-…",
+    "keyHelp": "A chave fica salva neste navegador e é enviada ao OpenRouter com o prompt. Provedores gratuitos podem aplicar limites próprios; o app não define limite diário. Obtenha uma chave em",
+    "keyHelpLink": "OpenRouter",
+    "promptLabel": "Descreva o diagrama",
+    "promptPlaceholder": "Exemplo: mostre como um cliente faz um pedido e recebe a entrega",
+    "generate": "Gerar fluxograma",
+    "generating": "Gerando…",
+    "source": "Código Mermaid",
+    "sourcePlaceholder": "flowchart TD\n  A[Início] --> B[Fim]",
+    "close": "Fechar",
+    "add": "Adicionar ao canvas",
+    "missingKey": "Adicione sua chave de API do OpenRouter para gerar um diagrama.",
+    "missingPrompt": "Descreva o diagrama que deseja criar.",
+    "providerError": "O provedor de IA retornou {{status}}.",
+    "emptyResponse": "O provedor de IA retornou um diagrama vazio.",
+    "requestError": "Não foi possível gerar o diagrama. Confira a conexão e a chave de API.",
+    "canvasLoading": "O canvas ainda está carregando. Tente novamente em instantes.",
+    "added": "Diagrama adicionado ao canvas.",
+    "convertError": "Não foi possível converter este fluxograma Mermaid."
+  },
   "welcomeScreen": {
     "app": {
       "center_heading": "",

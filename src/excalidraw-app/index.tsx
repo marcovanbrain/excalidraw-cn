@@ -21,6 +21,8 @@ import {
 } from "../element/types";
 import { useCallbackRefState } from "../hooks/useCallbackRefState";
 import { t } from "../i18n";
+import { AIDiagramDialog } from "./components/AIDiagramDialog";
+import { EditorCommandDialog } from "./components/EditorCommandDialog";
 import {
   Excalidraw,
   defaultLang,
@@ -38,6 +40,7 @@ import {
   getVersion,
   getFrame,
   isTestEnv,
+  isWritableElement,
   preventUnload,
   ResolvablePromise,
   resolvablePromise,
@@ -262,9 +265,34 @@ const ExcalidrawWrapper = () => {
 
   const [collabAPI] = useAtom(collabAPIAtom);
   const [, setCollabDialogShown] = useAtom(collabDialogShownAtom);
+  const [aiDiagramDialogShown, setAIDiagramDialogShown] = useState(false);
+  const [editorDialogMode, setEditorDialogMode] = useState<
+    "commands" | "search" | null
+  >(null);
   const [isCollaborating] = useAtomWithInitialValue(isCollaboratingAtom, () => {
     return isCollaborationLink(window.location.href);
   });
+
+  useEffect(() => {
+    const handleEditorShortcuts = (event: KeyboardEvent) => {
+      if (
+        isWritableElement(event.target) ||
+        !(event.ctrlKey || event.metaKey) ||
+        event.altKey
+      ) {
+        return;
+      }
+      if (event.key === "/") {
+        event.preventDefault();
+        setEditorDialogMode("commands");
+      } else if (event.key.toLowerCase() === "f") {
+        event.preventDefault();
+        setEditorDialogMode("search");
+      }
+    };
+    window.addEventListener("keydown", handleEditorShortcuts);
+    return () => window.removeEventListener("keydown", handleEditorShortcuts);
+  }, []);
 
   useHandleLibrary({
     excalidrawAPI,
@@ -666,11 +694,27 @@ const ExcalidrawWrapper = () => {
         <AppMainMenu
           setCollabDialogShown={setCollabDialogShown}
           isCollaborating={isCollaborating}
+          onAIDiagramClick={() => setAIDiagramDialogShown(true)}
+          onSearchClick={() => setEditorDialogMode("search")}
+          onCommandPaletteClick={() => setEditorDialogMode("commands")}
         />
         <AppWelcomeScreen setCollabDialogShown={setCollabDialogShown} />
         <AppFooter />
       </Excalidraw>
       {excalidrawAPI && <Collab excalidrawAPI={excalidrawAPI} />}
+      <AIDiagramDialog
+        isOpen={aiDiagramDialogShown}
+        onClose={() => setAIDiagramDialogShown(false)}
+        excalidrawAPI={excalidrawAPI || null}
+      />
+      <EditorCommandDialog
+        mode={editorDialogMode}
+        onClose={() => setEditorDialogMode(null)}
+        onModeChange={setEditorDialogMode}
+        onOpenAI={() => setAIDiagramDialogShown(true)}
+        onOpenCollaboration={() => setCollabDialogShown(true)}
+        excalidrawAPI={excalidrawAPI || null}
+      />
       {errorMessage && (
         <ErrorDialog
           message={errorMessage}

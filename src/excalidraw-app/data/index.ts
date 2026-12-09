@@ -67,11 +67,19 @@ export const getCollabServer = async (): Promise<{
   url: string;
   polling: boolean;
 }> => {
-  if (process.env.REACT_APP_WS_SERVER_URL) {
-    return {
-      url: process.env.REACT_APP_WS_SERVER_URL,
-      polling: true,
-    };
+  const configuredServer = process.env.REACT_APP_WS_SERVER_URL;
+  if (configuredServer) {
+    try {
+      const parsedServer = new URL(configuredServer);
+      if (["http:", "https:"].includes(parsedServer.protocol)) {
+        return {
+          url: parsedServer.toString().replace(/\/$/, ""),
+          polling: true,
+        };
+      }
+    } catch {
+      // Ignore malformed deployment overrides and use the portal resolver.
+    }
   }
 
   try {

@@ -451,6 +451,40 @@
     "e67700": "Yellow 9",
     "d9480f": "Orange 9"
   },
+  "editor": {
+    "commandPalette": "Command palette",
+    "commandPlaceholder": "Search commands...",
+    "searchCanvas": "Search in canvas",
+    "searchPlaceholder": "Find text in this scene...",
+    "searchPrompt": "Type a word or phrase to find it in the current scene.",
+    "noSearchResults": "No matching text was found."
+  },
+  "aiDiagram": {
+    "open": "Create diagram with AI",
+    "title": "Create a diagram with AI",
+    "description": "Describe a diagram, generate editable shapes, or paste Mermaid flowchart code directly.",
+    "freeModel": "Free model",
+    "apiKey": "OpenRouter API key",
+    "keyPlaceholder": "sk-or-v1-…",
+    "keyHelp": "The key is saved in this browser and sent to OpenRouter with your prompt. Free providers may apply their own rate limits; this app sets no daily request cap. Get a key at",
+    "keyHelpLink": "OpenRouter",
+    "promptLabel": "Describe your diagram",
+    "promptPlaceholder": "Example: show how a customer places an order and receives delivery",
+    "generate": "Generate flowchart",
+    "generating": "Generating…",
+    "source": "Mermaid source",
+    "sourcePlaceholder": "flowchart TD\n  A[Start] --> B[Finish]",
+    "close": "Close",
+    "add": "Add to canvas",
+    "missingKey": "Add your OpenRouter API key to generate a diagram.",
+    "missingPrompt": "Describe the diagram you want to create.",
+    "providerError": "The AI provider returned {{status}}.",
+    "emptyResponse": "The AI provider returned an empty diagram.",
+    "requestError": "Could not generate the diagram. Check your connection and API key.",
+    "canvasLoading": "The canvas is still loading. Try again in a moment.",
+    "added": "Diagram added to the canvas.",
+    "convertError": "Could not convert this Mermaid flowchart."
+  },
   "welcomeScreen": {
     "app": {
       "center_heading": "All your data is saved locally in your browser.",
