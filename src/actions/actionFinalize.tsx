@@ -42,6 +42,9 @@ export const actionFinalize = register({
             ...appState,
             cursorButton: "up",
             editingLinearElement: null,
+            selectedElementIds: {},
+            selectedGroupIds: {},
+            selectedLinearElement: null,
           },
           commitToHistory: true,
         };
@@ -67,6 +70,8 @@ export const actionFinalize = register({
       : appState.editingElement?.type === "freedraw"
       ? appState.editingElement
       : null;
+    const shouldClearSelection =
+      !multiPointElement && !appState.editingLinearElement;
 
     if (multiPointElement) {
       // pen and mouse have hover
@@ -180,12 +185,16 @@ export const actionFinalize = register({
                 ...appState.selectedElementIds,
                 [multiPointElement.id]: true,
               }
+            : shouldClearSelection
+            ? {}
             : appState.selectedElementIds,
+        selectedGroupIds: shouldClearSelection ? {} : appState.selectedGroupIds,
         // To select the linear element when user has finished mutipoint editing
-        selectedLinearElement:
-          multiPointElement && isLinearElement(multiPointElement)
-            ? new LinearElementEditor(multiPointElement, scene)
-            : appState.selectedLinearElement,
+        selectedLinearElement: shouldClearSelection
+          ? null
+          : multiPointElement && isLinearElement(multiPointElement)
+          ? new LinearElementEditor(multiPointElement, scene)
+          : appState.selectedLinearElement,
         pendingImageElementId: null,
       },
       commitToHistory: appState.activeTool.type === "freedraw",
