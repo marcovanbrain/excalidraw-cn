@@ -883,4 +883,3 @@ export const loadCloudSceneIntoCanvas = async (
   api.scrollToContent(payload.elements);
   return metadata;
 };
-

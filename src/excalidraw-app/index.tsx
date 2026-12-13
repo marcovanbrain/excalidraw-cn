@@ -966,4 +966,3 @@ const ExcalidrawApp = () => {
 };
 
 export default ExcalidrawApp;
-
