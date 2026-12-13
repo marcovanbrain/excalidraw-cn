@@ -35,6 +35,8 @@ let firebaseStoragePromise: Promise<any> | null | true = null;
 
 let isFirebaseInitialized = false;
 
+export const getFirebaseProjectId = () => FIREBASE_CONFIG.projectId as string;
+
 const _loadFirebase = async () => {
   const firebase = (
     await import(/* webpackChunkName: "firebase" */ "firebase/app")

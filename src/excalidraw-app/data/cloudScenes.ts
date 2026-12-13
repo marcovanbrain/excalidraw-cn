@@ -7,6 +7,7 @@ import {
 import { AppState, BinaryFiles, ExcalidrawImperativeAPI } from "../../types";
 import { ExcalidrawElement } from "../../element/types";
 import {
+  getFirebaseProjectId,
   loadFirebaseAuth,
   loadFirebaseStorage,
   loadFirestore,
@@ -59,9 +60,151 @@ const bytesToBase64 = (bytes: Uint8Array) => {
 const base64ToBytes = (value: string) =>
   Uint8Array.from(window.atob(value), (character) => character.charCodeAt(0));
 
+const encodeBase64Url = (bytes: Uint8Array) =>
+  bytesToBase64(bytes)
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+
+const decodeBase64Url = (value: string) => {
+  const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
+  return base64ToBytes(base64 + "=".repeat((4 - (base64.length % 4)) % 4));
+};
+
+const deriveSharePasswordKey = async (password: string, salt: Uint8Array) => {
+  const material = await window.crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(password),
+    "PBKDF2",
+    false,
+    ["deriveKey"],
+  );
+  return window.crypto.subtle.deriveKey(
+    { name: "PBKDF2", salt, iterations: 250000, hash: "SHA-256" },
+    material,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"],
+  );
+};
+
+export const protectCloudSceneKey = async (key: string, password: string) => {
+  if (!password) {
+    return key;
+  }
+  const salt = window.crypto.getRandomValues(new Uint8Array(16));
+  const iv = window.crypto.getRandomValues(new Uint8Array(12));
+  const wrappingKey = await deriveSharePasswordKey(password, salt);
+  const encryptedKey = await window.crypto.subtle.encrypt(
+    { name: "AES-GCM", iv },
+    wrappingKey,
+    new TextEncoder().encode(key),
+  );
+  return `pw1.${encodeBase64Url(salt)}.${encodeBase64Url(iv)}.${encodeBase64Url(
+    new Uint8Array(encryptedKey),
+  )}`;
+};
+
+export const unlockCloudSceneKey = async (
+  protectedKey: string,
+  password: string,
+) => {
+  const match = protectedKey.match(
+    /^pw1\.([a-zA-Z0-9_-]+)\.([a-zA-Z0-9_-]+)\.([a-zA-Z0-9_-]+)$/,
+  );
+  if (!match) {
+    throw new Error("This password-protected link is invalid.");
+  }
+  const salt = decodeBase64Url(match[1]);
+  const iv = decodeBase64Url(match[2]);
+  const encryptedKey = decodeBase64Url(match[3]);
+  if (salt.length !== 16 || iv.length !== 12) {
+    throw new Error("This password-protected link is invalid.");
+  }
+  const wrappingKey = await deriveSharePasswordKey(password, salt);
+  const key = await window.crypto.subtle.decrypt(
+    { name: "AES-GCM", iv },
+    wrappingKey,
+    encryptedKey,
+  );
+  return new TextDecoder().decode(key);
+};
+
 const getAuth = async () => {
   const firebase = await loadFirebaseAuth();
   return firebase.auth();
+};
+
+const getCloudApiUrl = () =>
+  (
+    process.env.REACT_APP_CLOUD_API_URL ||
+    `https://us-central1-${
+      getFirebaseProjectId() || "excalidraw-room-persistence"
+    }.cloudfunctions.net/api`
+  ).replace(/\/$/, "");
+
+const callCloudApi = async <T>(
+  path: string,
+  token: string,
+  init: RequestInit = {},
+): Promise<T> => {
+  const response = await fetch(`${getCloudApiUrl()}${path}`, {
+    ...init,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(init.body ? { "Content-Type": "application/json" } : {}),
+      ...init.headers,
+    },
+  });
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new Error(data.error || `Cloud API returned ${response.status}.`);
+  }
+  return response.status === 204
+    ? (undefined as T)
+    : ((await response.json()) as T);
+};
+
+export type CloudApiToken = {
+  id: string;
+  name: string;
+  scopes: string[];
+  createdAt: number;
+  lastUsedAt: number | null;
+};
+
+export const listCloudApiTokens = async (): Promise<CloudApiToken[]> => {
+  const user = (await getAuth()).currentUser;
+  if (!user) {
+    throw new Error("Sign in to manage API tokens.");
+  }
+  const { tokens } = await callCloudApi<{ tokens: CloudApiToken[] }>(
+    "/v1/tokens",
+    await user.getIdToken(),
+  );
+  return tokens;
+};
+
+export const createCloudApiToken = async (name: string, scopes: string[]) => {
+  const user = (await getAuth()).currentUser;
+  if (!user) {
+    throw new Error("Sign in to create an API token.");
+  }
+  return callCloudApi<CloudApiToken & { token: string }>(
+    "/v1/tokens",
+    await user.getIdToken(),
+    { method: "POST", body: JSON.stringify({ name, scopes }) },
+  );
+};
+
+export const revokeCloudApiToken = async (id: string) => {
+  const user = (await getAuth()).currentUser;
+  if (!user) {
+    throw new Error("Sign in to revoke an API token.");
+  }
+  await callCloudApi<void>(`/v1/tokens/${id}`, await user.getIdToken(), {
+    method: "DELETE",
+  });
 };
 
 export const getCloudUserId = async () =>
@@ -522,7 +665,7 @@ export const getStoredCloudSceneKey = (uid: string, sceneId: string) =>
 export const storeCloudSceneKey = (uid: string, sceneId: string, key: string) =>
   localStorage.setItem(`${CLOUD_KEY_PREFIX}${uid}_${sceneId}`, key);
 
-export const makeCloudReadOnlyLink = async (sceneId: string) => {
+export const makeCloudReadOnlyLink = async (sceneId: string, password = "") => {
   const database = await getDatabase();
   const user = (await getAuth()).currentUser;
   if (!user) {
@@ -535,8 +678,9 @@ export const makeCloudReadOnlyLink = async (sceneId: string) => {
       "The decryption key for this scene is missing in this browser.",
     );
   }
+  const linkKey = await protectCloudSceneKey(key, password);
   await sceneRef.update({ publicRead: true, updatedAt: Date.now() });
-  return `${window.location.origin}${window.location.pathname}?view=1#cloud=${sceneId},${key}`;
+  return `${window.location.origin}${window.location.pathname}?view=1#cloud=${sceneId},${linkKey}`;
 };
 
 export const makeCloudMemberLink = async (

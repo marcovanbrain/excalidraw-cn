@@ -8,6 +8,8 @@ import { CloudCommentsPanel } from "./CloudCommentsPanel";
 import {
   CloudSceneMetadata,
   CloudTeamMetadata,
+  CloudApiToken,
+  createCloudApiToken,
   createCloudAccount,
   createCloudFolder,
   createCloudScene,
@@ -18,10 +20,12 @@ import {
   listCloudFolders,
   listCloudScenes,
   listCloudTeams,
+  listCloudApiTokens,
   loadCloudSceneIntoCanvas,
   makeCloudReadOnlyLink,
   makeCloudScenePrivate,
   makeCloudTeamLink,
+  revokeCloudApiToken,
   sendCloudPasswordReset,
   setCloudSceneMember,
   setCloudSceneTeam,
@@ -81,6 +85,14 @@ export const CloudWorkspaceDialog = ({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [apiTokens, setApiTokens] = useState<CloudApiToken[]>([]);
+  const [apiTokenName, setApiTokenName] = useState("");
+  const [newApiToken, setNewApiToken] = useState("");
+  const [apiTokenScopes, setApiTokenScopes] = useState<string[]>([
+    "scenes:read",
+  ]);
+  const [sharingSceneId, setSharingSceneId] = useState("");
+  const [sharePassword, setSharePassword] = useState("");
 
   useEffect(() => {
     if (!isOpen) {
@@ -152,6 +164,19 @@ export const CloudWorkspaceDialog = ({
       cancelled = true;
     };
   }, [isOpen, user, excalidrawAPI, sceneName]);
+
+  useEffect(() => {
+    if (!isOpen || !user) {
+      setApiTokens([]);
+      setNewApiToken("");
+      return;
+    }
+    listCloudApiTokens()
+      .then(setApiTokens)
+      .catch((tokenError) =>
+        console.warn("Could not load API tokens", tokenError),
+      );
+  }, [isOpen, user]);
 
   if (!isOpen) {
     return null;
@@ -235,11 +260,13 @@ export const CloudWorkspaceDialog = ({
       setNotice(t("cloudWorkspace.updated"));
     });
 
-  const handleShareScene = (scene: CloudSceneMetadata) =>
+  const handleShareScene = (scene: CloudSceneMetadata, password: string) =>
     withBusyState(async () => {
-      const link = await makeCloudReadOnlyLink(scene.id);
+      const link = await makeCloudReadOnlyLink(scene.id, password);
       await copyTextToSystemClipboard(link);
       setNotice(t("cloudWorkspace.linkCopied"));
+      setSharingSceneId("");
+      setSharePassword("");
       await refreshScenes();
     });
 
@@ -398,6 +425,22 @@ export const CloudWorkspaceDialog = ({
       setNotice(t("cloudWorkspace.resetSent"));
     });
 
+  const handleCreateApiToken = () =>
+    withBusyState(async () => {
+      const created = await createCloudApiToken(apiTokenName, apiTokenScopes);
+      setApiTokenName("");
+      setNewApiToken(created.token);
+      setApiTokens(await listCloudApiTokens());
+      setNotice(t("cloudWorkspace.apiTokenCreated"));
+    });
+
+  const handleRevokeApiToken = (id: string) =>
+    withBusyState(async () => {
+      await revokeCloudApiToken(id);
+      setApiTokens(await listCloudApiTokens());
+      setNotice(t("cloudWorkspace.apiTokenRevoked"));
+    });
+
   return (
     <Dialog
       onCloseRequest={onClose}
@@ -474,6 +517,91 @@ export const CloudWorkspaceDialog = ({
             <p className="CloudWorkspaceDialog__hint">
               {t("cloudWorkspace.encryptionNote")}
             </p>
+
+            <section className="CloudWorkspaceDialog__section">
+              <h3>{t("cloudWorkspace.apiTitle")}</h3>
+              <p>{t("cloudWorkspace.apiDescription")}</p>
+              <div className="CloudWorkspaceDialog__folderRow">
+                <input
+                  className="CloudWorkspaceDialog__input"
+                  value={apiTokenName}
+                  maxLength={80}
+                  onChange={(event) => setApiTokenName(event.target.value)}
+                  placeholder={t("cloudWorkspace.apiTokenName")}
+                  aria-label={t("cloudWorkspace.apiTokenName")}
+                />
+                <button
+                  className="excalidraw-button"
+                  type="button"
+                  disabled={
+                    busy || !apiTokenName.trim() || !apiTokenScopes.length
+                  }
+                  onClick={handleCreateApiToken}
+                >
+                  {t("cloudWorkspace.createApiToken")}
+                </button>
+              </div>
+              <div className="CloudWorkspaceDialog__apiScopes">
+                {(["scenes:read", "scenes:write"] as const).map((scope) => (
+                  <label key={scope}>
+                    <input
+                      type="checkbox"
+                      checked={apiTokenScopes.includes(scope)}
+                      onChange={(event) =>
+                        setApiTokenScopes((current) =>
+                          event.target.checked
+                            ? [...current, scope]
+                            : current.filter((item) => item !== scope),
+                        )
+                      }
+                    />
+                    {t(
+                      scope === "scenes:read"
+                        ? "cloudWorkspace.apiReadScope"
+                        : "cloudWorkspace.apiWriteScope",
+                    )}
+                  </label>
+                ))}
+              </div>
+              {newApiToken && (
+                <div className="CloudWorkspaceDialog__apiToken" role="status">
+                  <p>{t("cloudWorkspace.apiTokenOnce")}</p>
+                  <code>{newApiToken}</code>
+                  <button
+                    className="excalidraw-button"
+                    type="button"
+                    onClick={async () => {
+                      await copyTextToSystemClipboard(newApiToken);
+                      setNotice(t("cloudWorkspace.apiTokenCopied"));
+                    }}
+                  >
+                    {t("cloudWorkspace.copyApiToken")}
+                  </button>
+                </div>
+              )}
+              <div className="CloudWorkspaceDialog__apiTokens">
+                {apiTokens.map((token) => (
+                  <div
+                    className="CloudWorkspaceDialog__apiTokenRow"
+                    key={token.id}
+                  >
+                    <span>
+                      <strong>{token.name}</strong>
+                      <small>{token.scopes.join(", ")}</small>
+                    </span>
+                    <button
+                      className="CloudWorkspaceDialog__textButton CloudWorkspaceDialog__danger"
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handleRevokeApiToken(token.id)}
+                    >
+                      {t("cloudWorkspace.revokeApiToken")}
+                    </button>
+                  </div>
+                ))}
+                {!apiTokens.length && <p>{t("cloudWorkspace.noApiTokens")}</p>}
+              </div>
+            </section>
 
             <section className="CloudWorkspaceDialog__section">
               <h3>{t("cloudWorkspace.saveTitle")}</h3>
@@ -723,7 +851,12 @@ export const CloudWorkspaceDialog = ({
                               className="excalidraw-button"
                               type="button"
                               disabled={busy}
-                              onClick={() => handleShareScene(scene)}
+                              onClick={() => {
+                                setSharingSceneId(
+                                  sharingSceneId === scene.id ? "" : scene.id,
+                                );
+                                setSharePassword("");
+                              }}
                             >
                               {t("cloudWorkspace.shareLink")}
                             </button>
@@ -796,6 +929,37 @@ export const CloudWorkspaceDialog = ({
                           </>
                         )}
                       </div>
+                      {isOwner && sharingSceneId === scene.id && (
+                        <div className="CloudWorkspaceDialog__shareForm">
+                          <label htmlFor={`cloud-share-password-${scene.id}`}>
+                            {t("cloudWorkspace.sharePassword")}
+                          </label>
+                          <input
+                            id={`cloud-share-password-${scene.id}`}
+                            className="CloudWorkspaceDialog__input"
+                            type="password"
+                            autoComplete="new-password"
+                            value={sharePassword}
+                            onChange={(event) =>
+                              setSharePassword(event.target.value)
+                            }
+                            placeholder={t(
+                              "cloudWorkspace.sharePasswordOptional",
+                            )}
+                          />
+                          <p>{t("cloudWorkspace.sharePasswordHint")}</p>
+                          <button
+                            className="excalidraw-button CloudWorkspaceDialog__primary"
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              handleShareScene(scene, sharePassword)
+                            }
+                          >
+                            {t("cloudWorkspace.createShareLink")}
+                          </button>
+                        </div>
+                      )}
                       {isOwner && (
                         <div className="CloudWorkspaceDialog__folderRow">
                           <select

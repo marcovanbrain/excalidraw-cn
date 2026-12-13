@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { trackEvent } from "../analytics";
 import { getDefaultAppState } from "../appState";
 import { ErrorDialog } from "../components/ErrorDialog";
+import { Dialog } from "../components/Dialog";
 import { TopErrorBoundary } from "../components/TopErrorBoundary";
 import {
   APP_NAME,
@@ -88,6 +89,7 @@ import {
   getCloudUserId,
   loadCloudScene,
   storeCloudSceneKey,
+  unlockCloudSceneKey,
 } from "./data/cloudScenes";
 import { LocalData } from "./data/LocalData";
 import { saveLibraryItemsToStorage } from "./data/libraryStorage";
@@ -113,6 +115,7 @@ languageDetector.init({
 const initializeScene = async (opts: {
   collabAPI: CollabAPI;
   excalidrawAPI: ExcalidrawImperativeAPI;
+  requestCloudSharePassword: () => Promise<string | null>;
 }): Promise<
   { scene: ExcalidrawInitialDataState | null } & (
     | { isExternalScene: true; id: string; key: string }
@@ -125,7 +128,7 @@ const initializeScene = async (opts: {
     /^#json=([a-zA-Z0-9_-]+),([a-zA-Z0-9_-]+)$/,
   );
   const cloudSceneMatch = window.location.hash.match(
-    /^#cloud=([a-zA-Z0-9_-]+),([a-zA-Z0-9_-]+)$/,
+    /^#cloud=([a-zA-Z0-9_-]+),((?:[a-zA-Z0-9_-]+)|(?:pw1\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+))$/,
   );
   const externalUrlMatch = window.location.hash.match(/^#url=(.*)$/);
 
@@ -148,14 +151,26 @@ const initializeScene = async (opts: {
       !scene.elements.length ||
       window.confirm(t("alerts.loadSceneOverridePrompt"))
     ) {
+      let sceneKey = cloudSceneMatch[2];
+      if (sceneKey.startsWith("pw1.")) {
+        const password = await opts.requestCloudSharePassword();
+        if (password === null) {
+          return { scene, isExternalScene: false };
+        }
+        try {
+          sceneKey = await unlockCloudSceneKey(sceneKey, password);
+        } catch (_error) {
+          throw new Error(t("cloudWorkspace.sharePasswordIncorrect"));
+        }
+      }
       const { metadata, payload } = await loadCloudScene(
         cloudSceneMatch[1],
-        cloudSceneMatch[2],
+        sceneKey,
       );
       const currentCloudUserId = await getCloudUserId();
       const currentRole = await getCloudSceneRole(currentCloudUserId, metadata);
       if (currentCloudUserId && currentRole) {
-        storeCloudSceneKey(currentCloudUserId, metadata.id, cloudSceneMatch[2]);
+        storeCloudSceneKey(currentCloudUserId, metadata.id, sceneKey);
         localStorage.setItem("excalidraw_cloud_active_scene", metadata.id);
         localStorage.setItem(
           "excalidraw_cloud_active_scene_owner",
@@ -311,6 +326,11 @@ export const langCodeAtom = atom(
 
 const ExcalidrawWrapper = () => {
   const [errorMessage, setErrorMessage] = useState("");
+  const [cloudSharePasswordOpen, setCloudSharePasswordOpen] = useState(false);
+  const [cloudSharePassword, setCloudSharePassword] = useState("");
+  const cloudSharePasswordResolver = useRef<
+    ((password: string | null) => void) | null
+  >(null);
   const [langCode, setLangCode] = useAtom(langCodeAtom);
   // initial state
   // ---------------------------------------------------------------------------
@@ -353,6 +373,17 @@ const ExcalidrawWrapper = () => {
   >(null);
   const [cloudWorkspaceOpen, setCloudWorkspaceOpen] = useState(false);
   const [presentationOpen, setPresentationOpen] = useState(false);
+  const requestCloudSharePassword = () =>
+    new Promise<string | null>((resolve) => {
+      cloudSharePasswordResolver.current = resolve;
+      setCloudSharePassword("");
+      setCloudSharePasswordOpen(true);
+    });
+  const resolveCloudSharePassword = (password: string | null) => {
+    setCloudSharePasswordOpen(false);
+    cloudSharePasswordResolver.current?.(password);
+    cloudSharePasswordResolver.current = null;
+  };
   const [isCollaborating] = useAtomWithInitialValue(isCollaboratingAtom, () => {
     return isCollaborationLink(window.location.href);
   });
@@ -459,10 +490,19 @@ const ExcalidrawWrapper = () => {
       }
     };
 
-    initializeScene({ collabAPI, excalidrawAPI }).then(async (data) => {
-      loadImages(data, /* isInitialLoad */ true);
-      initialStatePromiseRef.current.promise.resolve(data.scene);
-    });
+    initializeScene({
+      collabAPI,
+      excalidrawAPI,
+      requestCloudSharePassword,
+    })
+      .then(async (data) => {
+        loadImages(data, /* isInitialLoad */ true);
+        initialStatePromiseRef.current.promise.resolve(data.scene);
+      })
+      .catch((error) => {
+        setErrorMessage(error instanceof Error ? error.message : String(error));
+        initialStatePromiseRef.current.promise.resolve(null);
+      });
 
     const onHashChange = async (event: HashChangeEvent) => {
       event.preventDefault();
@@ -476,16 +516,27 @@ const ExcalidrawWrapper = () => {
         }
         excalidrawAPI.updateScene({ appState: { isLoading: true } });
 
-        initializeScene({ collabAPI, excalidrawAPI }).then((data) => {
-          loadImages(data);
-          if (data.scene) {
-            excalidrawAPI.updateScene({
-              ...data.scene,
-              ...restore(data.scene, null, null),
-              commitToHistory: true,
-            });
-          }
-        });
+        initializeScene({
+          collabAPI,
+          excalidrawAPI,
+          requestCloudSharePassword,
+        })
+          .then((data) => {
+            loadImages(data);
+            if (data.scene) {
+              excalidrawAPI.updateScene({
+                ...data.scene,
+                ...restore(data.scene, null, null),
+                commitToHistory: true,
+              });
+            }
+          })
+          .catch((error) => {
+            setErrorMessage(
+              error instanceof Error ? error.message : String(error),
+            );
+            excalidrawAPI.updateScene({ appState: { isLoading: false } });
+          });
       }
     };
 
@@ -855,6 +906,38 @@ const ExcalidrawWrapper = () => {
         onClose={() => setCloudWorkspaceOpen(false)}
         excalidrawAPI={excalidrawAPI || null}
       />
+      {cloudSharePasswordOpen && (
+        <Dialog
+          title={t("cloudWorkspace.sharePasswordTitle")}
+          onCloseRequest={() => resolveCloudSharePassword(null)}
+          closeOnClickOutside={false}
+        >
+          <form
+            className="CloudSharePasswordDialog"
+            onSubmit={(event) => {
+              event.preventDefault();
+              resolveCloudSharePassword(cloudSharePassword);
+            }}
+          >
+            <p>{t("cloudWorkspace.sharePasswordPrompt")}</p>
+            <input
+              autoFocus
+              className="CloudWorkspaceDialog__input"
+              type="password"
+              autoComplete="current-password"
+              value={cloudSharePassword}
+              onChange={(event) => setCloudSharePassword(event.target.value)}
+              aria-label={t("cloudWorkspace.sharePassword")}
+            />
+            <button
+              className="excalidraw-button CloudWorkspaceDialog__primary"
+              type="submit"
+            >
+              {t("cloudWorkspace.openSharedScene")}
+            </button>
+          </form>
+        </Dialog>
+      )}
       <ScenePresentation
         isOpen={presentationOpen}
         onClose={() => setPresentationOpen(false)}
