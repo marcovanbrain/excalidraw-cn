@@ -1,6 +1,10 @@
 import { webcrypto } from "crypto";
 import { TextDecoder, TextEncoder } from "util";
-import { protectCloudSceneKey, unlockCloudSceneKey } from "./cloudScenes";
+import {
+  getCloudShareExpiresAt,
+  protectCloudSceneKey,
+  unlockCloudSceneKey,
+} from "./cloudScenes";
 
 describe("password-protected cloud scene links", () => {
   beforeAll(() => {
@@ -48,4 +52,20 @@ describe("password-protected cloud scene links", () => {
 
     await expect(protectCloudSceneKey(sceneKey, "")).resolves.toBe(sceneKey);
   });
+
+  it("calculates paste-style expiration times", () => {
+    const now = 1_000_000;
+
+    expect(getCloudShareExpiresAt("never", now)).toBeNull();
+    expect(getCloudShareExpiresAt("10m", now)).toBe(now + 10 * 60 * 1000);
+    expect(getCloudShareExpiresAt("1h", now)).toBe(now + 60 * 60 * 1000);
+    expect(getCloudShareExpiresAt("1d", now)).toBe(now + 24 * 60 * 60 * 1000);
+    expect(getCloudShareExpiresAt("1w", now)).toBe(
+      now + 7 * 24 * 60 * 60 * 1000,
+    );
+    expect(getCloudShareExpiresAt("1m", now)).toBe(
+      now + 30 * 24 * 60 * 60 * 1000,
+    );
+  });
 });
+

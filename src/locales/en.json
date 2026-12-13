@@ -504,6 +504,13 @@
     "open": "Open",
     "update": "Update from canvas",
     "shareLink": "Copy read-only link",
+    "shareExpiration": "Paste expiration",
+    "shareExpiresNever": "Never",
+    "shareExpires10Minutes": "10 minutes",
+    "shareExpires1Hour": "1 hour",
+    "shareExpires1Day": "1 day",
+    "shareExpires1Week": "1 week",
+    "shareExpires1Month": "1 month",
     "sharePassword": "Link password",
     "sharePasswordOptional": "Leave blank for no password",
     "sharePasswordHint": "Anyone opening a protected link must enter this password. Keep it separate from the link.",
@@ -511,6 +518,7 @@
     "sharePasswordTitle": "Password-protected scene",
     "sharePasswordPrompt": "Enter the password provided by the person who shared this scene.",
     "sharePasswordIncorrect": "The password is incorrect or the protected link is invalid. Reload the link and try again.",
+    "shareExpired": "This share link has expired or is no longer available.",
     "openSharedScene": "Open scene",
     "embed": "Copy embed code",
     "revokePublicLink": "Disable public link",
@@ -626,3 +634,4 @@
     }
   }
 }
+

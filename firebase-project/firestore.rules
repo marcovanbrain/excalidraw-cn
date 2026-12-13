@@ -26,15 +26,21 @@ service cloud.firestore {
           ? get(/databases/$(database)/documents/teams/$(resource.data.teamId)).data.members.get(request.auth.uid, '')
           : '';
       }
+      function activePublicShare() {
+        return resource.data.publicRead == true &&
+          (!('shareExpiresAt' in resource.data) || resource.data.shareExpiresAt == null ||
+            request.time.toMillis() < resource.data.shareExpiresAt);
+      }
 
-      allow get: if resource.data.publicRead == true || isOwner() || role() in ['view', 'edit'] || teamRole() in ['view', 'edit'];
+      allow get: if activePublicShare() || isOwner() || role() in ['view', 'edit'] || teamRole() in ['view', 'edit'];
       allow list: if isOwner() || role() in ['view', 'edit'] || teamRole() in ['view', 'edit'];
       allow create: if signedIn() &&
         request.resource.data.ownerUid == request.auth.uid &&
         request.resource.data.keys().hasAll(['name', 'ownerUid', 'folderId', 'teamId', 'publicRead', 'members', 'updatedAt', 'payloadPath']) &&
-        request.resource.data.keys().hasOnly(['name', 'ownerUid', 'folderId', 'teamId', 'publicRead', 'members', 'updatedAt', 'payloadPath']) &&
+        request.resource.data.keys().hasOnly(['name', 'ownerUid', 'folderId', 'teamId', 'publicRead', 'shareExpiresAt', 'members', 'updatedAt', 'payloadPath']) &&
         request.resource.data.name is string &&
         request.resource.data.name.size() <= 120 &&
+        (!('shareExpiresAt' in request.resource.data) || request.resource.data.shareExpiresAt == null || request.resource.data.shareExpiresAt is int) &&
         (request.resource.data.teamId == null ||
           get(/databases/$(database)/documents/teams/$(request.resource.data.teamId)).data.ownerUid == request.auth.uid);
       allow update: if (isOwner() &&
@@ -60,10 +66,15 @@ service cloud.firestore {
               firestore.get(/databases/$(database)/documents/teams/$(scene().teamId)).data.members.get(request.auth.uid, '') in ['view', 'edit'])
           );
         }
+        function activePublicShare() {
+          return scene().publicRead == true &&
+            (!('shareExpiresAt' in scene()) || scene().shareExpiresAt == null ||
+              request.time.toMillis() < scene().shareExpiresAt);
+        }
 
-        allow get, list: if scene().publicRead == true || isSceneMember();
+        allow get, list: if activePublicShare() || isSceneMember();
         allow create: if commentSignedIn() &&
-          (isSceneMember() || scene().publicRead == true) &&
+          (isSceneMember() || activePublicShare()) &&
           request.resource.data.authorUid == request.auth.uid &&
           request.resource.data.keys().hasAll(['authorUid', 'body', 'iv', 'createdAt']) &&
           request.resource.data.keys().hasOnly(['authorUid', 'body', 'iv', 'createdAt']) &&
@@ -116,3 +127,4 @@ service cloud.firestore {
     }
   }
 }
+

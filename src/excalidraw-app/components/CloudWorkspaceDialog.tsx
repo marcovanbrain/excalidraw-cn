@@ -7,6 +7,7 @@ import { getContainerNameFromStorage } from "../data/localStorage";
 import { CloudCommentsPanel } from "./CloudCommentsPanel";
 import {
   CloudSceneMetadata,
+  CloudShareExpiration,
   CloudTeamMetadata,
   CloudApiToken,
   createCloudApiToken,
@@ -16,6 +17,7 @@ import {
   createCloudTeam,
   deleteCloudScene,
   getStoredCloudSceneKey,
+  getCloudShareExpiresAt,
   makeCloudMemberLink,
   listCloudFolders,
   listCloudScenes,
@@ -93,6 +95,8 @@ export const CloudWorkspaceDialog = ({
   ]);
   const [sharingSceneId, setSharingSceneId] = useState("");
   const [sharePassword, setSharePassword] = useState("");
+  const [shareExpiration, setShareExpiration] =
+    useState<CloudShareExpiration>("never");
 
   useEffect(() => {
     if (!isOpen) {
@@ -260,9 +264,14 @@ export const CloudWorkspaceDialog = ({
       setNotice(t("cloudWorkspace.updated"));
     });
 
-  const handleShareScene = (scene: CloudSceneMetadata, password: string) =>
+  const handleShareScene = (
+    scene: CloudSceneMetadata,
+    password: string,
+    expiration: CloudShareExpiration,
+  ) =>
     withBusyState(async () => {
-      const link = await makeCloudReadOnlyLink(scene.id, password);
+      const expiresAt = getCloudShareExpiresAt(expiration);
+      const link = await makeCloudReadOnlyLink(scene.id, password, expiresAt);
       await copyTextToSystemClipboard(link);
       setNotice(t("cloudWorkspace.linkCopied"));
       setSharingSceneId("");
@@ -856,6 +865,7 @@ export const CloudWorkspaceDialog = ({
                                   sharingSceneId === scene.id ? "" : scene.id,
                                 );
                                 setSharePassword("");
+                                setShareExpiration("never");
                               }}
                             >
                               {t("cloudWorkspace.shareLink")}
@@ -931,6 +941,38 @@ export const CloudWorkspaceDialog = ({
                       </div>
                       {isOwner && sharingSceneId === scene.id && (
                         <div className="CloudWorkspaceDialog__shareForm">
+                          <label htmlFor={`cloud-share-expiration-${scene.id}`}>
+                            {t("cloudWorkspace.shareExpiration")}
+                          </label>
+                          <select
+                            id={`cloud-share-expiration-${scene.id}`}
+                            className="CloudWorkspaceDialog__input"
+                            value={shareExpiration}
+                            onChange={(event) =>
+                              setShareExpiration(
+                                event.target.value as CloudShareExpiration,
+                              )
+                            }
+                          >
+                            <option value="never">
+                              {t("cloudWorkspace.shareExpiresNever")}
+                            </option>
+                            <option value="10m">
+                              {t("cloudWorkspace.shareExpires10Minutes")}
+                            </option>
+                            <option value="1h">
+                              {t("cloudWorkspace.shareExpires1Hour")}
+                            </option>
+                            <option value="1d">
+                              {t("cloudWorkspace.shareExpires1Day")}
+                            </option>
+                            <option value="1w">
+                              {t("cloudWorkspace.shareExpires1Week")}
+                            </option>
+                            <option value="1m">
+                              {t("cloudWorkspace.shareExpires1Month")}
+                            </option>
+                          </select>
                           <label htmlFor={`cloud-share-password-${scene.id}`}>
                             {t("cloudWorkspace.sharePassword")}
                           </label>
@@ -953,7 +995,11 @@ export const CloudWorkspaceDialog = ({
                             type="button"
                             disabled={busy}
                             onClick={() =>
-                              handleShareScene(scene, sharePassword)
+                              handleShareScene(
+                                scene,
+                                sharePassword,
+                                shareExpiration,
+                              )
                             }
                           >
                             {t("cloudWorkspace.createShareLink")}
@@ -1093,3 +1139,4 @@ export const CloudWorkspaceDialog = ({
     </Dialog>
   );
 };
+

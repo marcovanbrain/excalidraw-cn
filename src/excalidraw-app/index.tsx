@@ -166,6 +166,7 @@ const initializeScene = async (opts: {
       const { metadata, payload } = await loadCloudScene(
         cloudSceneMatch[1],
         sceneKey,
+        true,
       );
       const currentCloudUserId = await getCloudUserId();
       const currentRole = await getCloudSceneRole(currentCloudUserId, metadata);
@@ -965,3 +966,4 @@ const ExcalidrawApp = () => {
 };
 
 export default ExcalidrawApp;
+

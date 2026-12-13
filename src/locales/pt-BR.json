@@ -499,6 +499,13 @@
     "open": "Abrir",
     "update": "Atualizar com o canvas",
     "shareLink": "Copiar link somente leitura",
+    "shareExpiration": "Validade do link",
+    "shareExpiresNever": "Nunca expira",
+    "shareExpires10Minutes": "10 minutos",
+    "shareExpires1Hour": "1 hora",
+    "shareExpires1Day": "1 dia",
+    "shareExpires1Week": "1 semana",
+    "shareExpires1Month": "1 mês",
     "sharePassword": "Senha do link",
     "sharePasswordOptional": "Deixe em branco para não usar senha",
     "sharePasswordHint": "Quem abrir um link protegido precisará informar esta senha. Envie a senha separadamente do link.",
@@ -506,6 +513,7 @@
     "sharePasswordTitle": "Cena protegida por senha",
     "sharePasswordPrompt": "Digite a senha enviada pela pessoa que compartilhou esta cena.",
     "sharePasswordIncorrect": "A senha está incorreta ou o link protegido é inválido. Recarregue o link e tente novamente.",
+    "shareExpired": "Este link expirou ou não está mais disponível.",
     "openSharedScene": "Abrir cena",
     "embed": "Copiar código de incorporação",
     "revokePublicLink": "Desativar link público",
@@ -621,3 +629,4 @@
     }
   }
 }
+

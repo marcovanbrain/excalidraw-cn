@@ -13,6 +13,7 @@ import {
   loadFirestore,
 } from "./firebase";
 import { randomId } from "../../random";
+import { t } from "../../i18n";
 import type { QuerySnapshot } from "@firebase/firestore-types";
 
 const CLOUD_KEY_PREFIX = "excalidraw_cloud_scene_key_";
@@ -24,9 +25,27 @@ export type CloudSceneMetadata = {
   folderId: string | null;
   teamId: string | null;
   publicRead: boolean;
+  shareExpiresAt?: number | null;
   members: Record<string, "view" | "edit">;
   updatedAt: number;
   payloadPath: string;
+};
+
+export type CloudShareExpiration = "never" | "10m" | "1h" | "1d" | "1w" | "1m";
+
+export const getCloudShareExpiresAt = (
+  expiration: CloudShareExpiration,
+  now = Date.now(),
+) => {
+  const durationMs: Partial<Record<CloudShareExpiration, number>> = {
+    "10m": 10 * 60 * 1000,
+    "1h": 60 * 60 * 1000,
+    "1d": 24 * 60 * 60 * 1000,
+    "1w": 7 * 24 * 60 * 60 * 1000,
+    "1m": 30 * 24 * 60 * 60 * 1000,
+  };
+  const duration = durationMs[expiration];
+  return duration ? now + duration : null;
 };
 
 export type CloudTeamMetadata = {
@@ -630,14 +649,37 @@ export const createCloudScene = async (
   return { id, key, ownerUid: user.uid, name: name.trim(), folderId };
 };
 
-export const loadCloudScene = async (id: string, key: string) => {
+export const loadCloudScene = async (
+  id: string,
+  key: string,
+  fromShareLink = false,
+) => {
   const database = await getDatabase();
   const firebase = await loadFirebaseStorage();
-  const doc = await database.collection("cloudScenes").doc(id).get();
+  let doc;
+  try {
+    doc = await database.collection("cloudScenes").doc(id).get();
+  } catch (error) {
+    if (
+      fromShareLink &&
+      (error as { code?: string })?.code?.includes("permission-denied")
+    ) {
+      throw new Error(t("cloudWorkspace.shareExpired"));
+    }
+    throw error;
+  }
   if (!doc.exists) {
     throw new Error("This cloud scene does not exist or is no longer shared.");
   }
   const metadata = { id: doc.id, ...doc.data() } as CloudSceneMetadata;
+  if (
+    fromShareLink &&
+    metadata.publicRead &&
+    metadata.shareExpiresAt != null &&
+    metadata.shareExpiresAt <= Date.now()
+  ) {
+    throw new Error(t("cloudWorkspace.shareExpired"));
+  }
   const url = await firebase
     .storage()
     .ref(metadata.payloadPath)
@@ -665,7 +707,11 @@ export const getStoredCloudSceneKey = (uid: string, sceneId: string) =>
 export const storeCloudSceneKey = (uid: string, sceneId: string, key: string) =>
   localStorage.setItem(`${CLOUD_KEY_PREFIX}${uid}_${sceneId}`, key);
 
-export const makeCloudReadOnlyLink = async (sceneId: string, password = "") => {
+export const makeCloudReadOnlyLink = async (
+  sceneId: string,
+  password = "",
+  shareExpiresAt?: number | null,
+) => {
   const database = await getDatabase();
   const user = (await getAuth()).currentUser;
   if (!user) {
@@ -679,7 +725,18 @@ export const makeCloudReadOnlyLink = async (sceneId: string, password = "") => {
     );
   }
   const linkKey = await protectCloudSceneKey(key, password);
-  await sceneRef.update({ publicRead: true, updatedAt: Date.now() });
+  const updates: {
+    publicRead: boolean;
+    updatedAt: number;
+    shareExpiresAt?: number | null;
+  } = {
+    publicRead: true,
+    updatedAt: Date.now(),
+  };
+  if (shareExpiresAt !== undefined) {
+    updates.shareExpiresAt = shareExpiresAt;
+  }
+  await sceneRef.update(updates);
   return `${window.location.origin}${window.location.pathname}?view=1#cloud=${sceneId},${linkKey}`;
 };
 
@@ -720,7 +777,11 @@ export const makeCloudScenePrivate = async (
   if (!doc.exists || doc.data()?.ownerUid !== ownerUid) {
     throw new Error("Only the scene owner can disable public access.");
   }
-  await sceneRef.update({ publicRead: false, updatedAt: Date.now() });
+  await sceneRef.update({
+    publicRead: false,
+    shareExpiresAt: null,
+    updatedAt: Date.now(),
+  });
 };
 
 export const saveCloudSceneChanges = async (
@@ -822,3 +883,4 @@ export const loadCloudSceneIntoCanvas = async (
   api.scrollToContent(payload.elements);
   return metadata;
 };
+

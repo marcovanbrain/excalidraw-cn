@@ -24,7 +24,12 @@ service firebase.storage {
           ? firestore.get(/databases/(default)/documents/teams/$(scene().teamId)).data.members.get(request.auth.uid, '')
           : '';
       }
-      allow read: if scene().publicRead == true || (
+      function activePublicShare() {
+        return scene().publicRead == true &&
+          (!('shareExpiresAt' in scene()) || scene().shareExpiresAt == null ||
+            request.time.toMillis() < scene().shareExpiresAt);
+      }
+      allow read: if activePublicShare() || (
         signedIn() &&
         (scene().ownerUid == request.auth.uid || role() in ['view', 'edit'] || teamRole() in ['view', 'edit'])
       );
@@ -35,3 +40,4 @@ service firebase.storage {
     }
   }
 }
+
