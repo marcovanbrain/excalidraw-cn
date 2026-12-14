@@ -62,11 +62,45 @@ export const importFromLocalStorage = () => {
   let appState = null;
   if (savedState) {
     try {
+      const persistedAppState = clearAppStateForLocalStorage(
+        JSON.parse(savedState) as Partial<AppState>,
+      );
+      const elementIds = new Set(elements.map((element) => element.id));
+      const groupIds = new Set(
+        elements.flatMap((element) => element.groupIds || []),
+      );
+      const keepExistingIds = (ids: Record<string, boolean> = {}) =>
+        Object.fromEntries(
+          Object.entries(ids).filter(
+            ([id, isSelected]) => isSelected && elementIds.has(id),
+          ),
+        );
+      const selectedGroupIds = Object.fromEntries(
+        Object.entries(persistedAppState.selectedGroupIds || {}).filter(
+          ([id, isSelected]) => isSelected && groupIds.has(id),
+        ),
+      );
       appState = {
         ...getDefaultAppState(),
-        ...clearAppStateForLocalStorage(
-          JSON.parse(savedState) as Partial<AppState>,
+        ...persistedAppState,
+        selectedElementIds: keepExistingIds(
+          persistedAppState.selectedElementIds,
         ),
+        previousSelectedElementIds: keepExistingIds(
+          persistedAppState.previousSelectedElementIds,
+        ),
+        selectedGroupIds,
+        editingGroupId:
+          persistedAppState.editingGroupId &&
+          groupIds.has(persistedAppState.editingGroupId)
+            ? persistedAppState.editingGroupId
+            : null,
+        selectedLinearElement:
+          persistedAppState.selectedLinearElement &&
+          elementIds.has(persistedAppState.selectedLinearElement.elementId)
+            ? persistedAppState.selectedLinearElement
+            : null,
+        ...(elements.length === 0 ? { openMenu: null } : {}),
       };
     } catch (error: any) {
       console.error(error);

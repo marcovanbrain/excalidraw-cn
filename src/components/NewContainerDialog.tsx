@@ -13,6 +13,7 @@ import {
   setContainerListToStorage,
 } from "../excalidraw-app/data/localStorage";
 import { RESVERED_LOCALSTORAGE_KEYS } from "../excalidraw-app/app_constants";
+import { LocalData } from "../excalidraw-app/data/LocalData";
 
 export const NewSceneDialog = ({
   // elements,
@@ -57,7 +58,7 @@ export const NewSceneDialog = ({
               backgroundColor: "#6965db",
               color: "#fff",
             }}
-            onSelect={() => {
+            onSelect={async () => {
               const containerList: string[] = getContainerListFromStorage();
               const sceneName = newContainerName.trim();
 
@@ -66,7 +67,10 @@ export const NewSceneDialog = ({
                 return;
               }
 
-              if (containerList.includes(sceneName)) {
+              if (
+                containerList.includes(sceneName) ||
+                localStorage.getItem(sceneName) !== null
+              ) {
                 message.error(`A scene named “${sceneName}” already exists.`);
                 return;
               }
@@ -84,6 +88,9 @@ export const NewSceneDialog = ({
               const previousSceneName = getContainerNameFromStorage();
 
               try {
+                // Flush any pending autosave while the current scene is still
+                // active so it cannot write over the new scene after switching.
+                await LocalData.flushSave();
                 // Write the new scene before switching the active scene. If
                 // storage is full, this leaves the current scene untouched.
                 localStorage.setItem(sceneName, "[]");

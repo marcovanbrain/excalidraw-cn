@@ -12,6 +12,7 @@ import {
 } from "../excalidraw-app/data/localStorage";
 import { List, Popconfirm } from "antd";
 import { CheckSquareOutlined, CloseCircleOutlined } from "@ant-design/icons";
+import { LocalData } from "../excalidraw-app/data/LocalData";
 
 export const SwitchSceneDialog = ({
   appState,
@@ -54,7 +55,8 @@ export const SwitchSceneDialog = ({
                         currentContainerName === scene ? "green" : "#333"
                       }`,
                     }}
-                    onClick={() => {
+                    onClick={async () => {
+                      await LocalData.flushSave();
                       setContainerNameToStorage(scene);
 
                       window.location.reload();

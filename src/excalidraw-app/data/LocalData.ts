@@ -69,20 +69,22 @@ const saveDataStateToLocalStorage = (
 type SavingLockTypes = "collaboration";
 
 export class LocalData {
+  private static pendingSave: Promise<void> = Promise.resolve();
+
   private static _save = debounce(
-    async (
+    (
       elements: readonly ExcalidrawElement[],
       appState: AppState,
       files: BinaryFiles,
       onFilesSaved: () => void,
     ) => {
       saveDataStateToLocalStorage(elements, appState);
-
-      await this.fileStorage.saveFiles({
-        elements,
-        files,
-      });
-      onFilesSaved();
+      this.pendingSave = this.pendingSave
+        .catch(() => undefined)
+        .then(async () => {
+          await this.fileStorage.saveFiles({ elements, files });
+          onFilesSaved();
+        });
     },
     SAVE_TO_LOCAL_STORAGE_TIMEOUT,
   );
@@ -100,8 +102,9 @@ export class LocalData {
     }
   };
 
-  static flushSave = () => {
+  static flushSave = async () => {
     this._save.flush();
+    await this.pendingSave;
   };
 
   private static locker = new Locker<SavingLockTypes>();
