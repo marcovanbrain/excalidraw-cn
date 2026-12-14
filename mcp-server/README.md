@@ -4,12 +4,12 @@ This local MCP server lets compatible AI clients list, read, and update encrypte
 
 ## Setup
 
-1. Deploy the Firebase API from `firebase-project` and install this server's dependencies with `npm install` in this directory.
+1. Deploy the Firebase API using the [project setup](../firebase-project/SETUP.md) and install this server's dependencies with `npm ci` in this directory.
 2. Create an API token in **Cloud workspace → REST API and MCP access**.
 3. For a protected scene, copy the key segment from its cloud link (`#cloud=<sceneId>,<key>`) and provide both `sceneKey` and `scenePassword` to the MCP read/update tools. Alternatively, configure an unlocked scene key in `EXCALIDRAW_SCENE_KEYS`. Keep keys and passwords private.
 4. Configure the MCP process with `EXCALIDRAW_API_URL`, `EXCALIDRAW_API_TOKEN`, and `EXCALIDRAW_SCENE_KEYS` (a JSON object mapping scene IDs to keys), then launch `node index.js` from this directory.
 
-The API URL for the default Firebase project is `https://us-central1-excalidraw-room-persistence.cloudfunctions.net/api`. For another project, set `REACT_APP_CLOUD_API_URL` at build time and use that same base URL in the MCP environment.
+Use the API base URL from the Firebase deployment for this checkout. For a deployment in `us-central1`, the default form is `https://us-central1-<firebase-project-id>.cloudfunctions.net/api`. Use the project ID in `firebase-project/.firebaserc` or the URL printed by your deployment. If the web app sets `REACT_APP_CLOUD_API_URL`, use that same base URL for `EXCALIDRAW_API_URL`.
 
 ## Tools
 

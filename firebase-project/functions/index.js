@@ -30,7 +30,9 @@ function bearer(req) {
 
 async function requireFirebaseUser(req) {
   const token = bearer(req);
-  if (!token || token.startsWith(tokenPrefix)) return null;
+  if (!token || token.startsWith(tokenPrefix)) {
+    return null;
+  }
   try {
     return await getAuth().verifyIdToken(token);
   } catch (_error) {
@@ -40,11 +42,15 @@ async function requireFirebaseUser(req) {
 
 async function requireApiToken(req, scope) {
   const token = bearer(req);
-  if (!token.startsWith(tokenPrefix)) return null;
+  if (!token.startsWith(tokenPrefix)) {
+    return null;
+  }
   const hash = tokenHash(token);
   const ref = db.collection("apiTokens").doc(hash);
   const snapshot = await ref.get();
-  if (!snapshot.exists || !snapshot.data().scopes.includes(scope)) return null;
+  if (!snapshot.exists || !snapshot.data().scopes.includes(scope)) {
+    return null;
+  }
   await ref.update({ lastUsedAt: Date.now() });
   return { ...snapshot.data(), hash };
 }
@@ -52,9 +58,13 @@ async function requireApiToken(req, scope) {
 async function sceneAccess(sceneId, uid) {
   const ref = db.collection("cloudScenes").doc(sceneId);
   const snapshot = await ref.get();
-  if (!snapshot.exists) return null;
+  if (!snapshot.exists) {
+    return null;
+  }
   const scene = snapshot.data();
-  if (scene.ownerUid === uid) return { scene, role: "owner" };
+  if (scene.ownerUid === uid) {
+    return { scene, role: "owner" };
+  }
   if (["view", "edit"].includes(scene.members?.[uid])) {
     return { scene, role: scene.members[uid] };
   }
@@ -64,7 +74,9 @@ async function sceneAccess(sceneId, uid) {
       team.exists && team.data().ownerUid === uid
         ? "edit"
         : team.exists && team.data().members?.[uid];
-    if (["view", "edit"].includes(role)) return { scene, role };
+    if (["view", "edit"].includes(role)) {
+      return { scene, role };
+    }
   }
   return null;
 }
@@ -73,14 +85,17 @@ exports.api = onRequest(
   { region: "us-central1", maxInstances: 10, cors: false },
   async (req, res) => {
     configureCors(req, res);
-    if (req.method === "OPTIONS") return res.status(204).send("");
+    if (req.method === "OPTIONS") {
+      return res.status(204).send("");
+    }
 
     const path = req.path.replace(/\/+$/, "") || "/";
     try {
       if (path === "/v1/tokens" && req.method === "POST") {
         const user = await requireFirebaseUser(req);
-        if (!user)
+        if (!user) {
           return send(res, 401, { error: "Sign in to create an API token." });
+        }
         const name = String(req.body?.name || "")
           .trim()
           .slice(0, 80);
@@ -93,10 +108,11 @@ exports.api = onRequest(
               ),
             ]
           : [];
-        if (!name || !scopes.length)
+        if (!name || !scopes.length) {
           return send(res, 400, {
             error: "A name and at least one valid scope are required.",
           });
+        }
         const token = `${tokenPrefix}${crypto
           .randomBytes(32)
           .toString("base64url")}`;
@@ -114,8 +130,9 @@ exports.api = onRequest(
 
       if (path === "/v1/tokens" && req.method === "GET") {
         const user = await requireFirebaseUser(req);
-        if (!user)
+        if (!user) {
           return send(res, 401, { error: "Sign in to list API tokens." });
+        }
         const tokens = await db
           .collection("apiTokens")
           .where("ownerUid", "==", user.uid)
@@ -128,22 +145,25 @@ exports.api = onRequest(
       const tokenId = path.match(/^\/v1\/tokens\/([a-f0-9]{64})$/)?.[1];
       if (tokenId && req.method === "DELETE") {
         const user = await requireFirebaseUser(req);
-        if (!user)
+        if (!user) {
           return send(res, 401, { error: "Sign in to revoke API tokens." });
+        }
         const ref = db.collection("apiTokens").doc(tokenId);
         const token = await ref.get();
-        if (!token.exists || token.data().ownerUid !== user.uid)
+        if (!token.exists || token.data().ownerUid !== user.uid) {
           return send(res, 404, { error: "Token not found." });
+        }
         await ref.delete();
         return res.status(204).send("");
       }
 
       if (path === "/v1/scenes" && req.method === "GET") {
         const token = await requireApiToken(req, "scenes:read");
-        if (!token)
+        if (!token) {
           return send(res, 401, {
             error: "A valid scenes:read API token is required.",
           });
+        }
         const [owned, shared] = await Promise.all([
           db
             .collection("cloudScenes")
@@ -194,10 +214,11 @@ exports.api = onRequest(
         const requiredScope =
           req.method === "GET" ? "scenes:read" : "scenes:write";
         const token = await requireApiToken(req, requiredScope);
-        if (!token)
+        if (!token) {
           return send(res, 401, {
             error: `A valid ${requiredScope} API token is required.`,
           });
+        }
         const access = await sceneAccess(sceneId, token.ownerUid);
         if (
           !access ||

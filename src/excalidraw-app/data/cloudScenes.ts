@@ -154,13 +154,18 @@ const getAuth = async () => {
   return firebase.auth();
 };
 
-const getCloudApiUrl = () =>
-  (
+const getCloudApiUrl = () => {
+  const projectId = getFirebaseProjectId();
+  if (!process.env.REACT_APP_CLOUD_API_URL && !projectId) {
+    throw new Error(
+      "Configure REACT_APP_FIREBASE_CONFIG or REACT_APP_CLOUD_API_URL to use the cloud workspace.",
+    );
+  }
+  return (
     process.env.REACT_APP_CLOUD_API_URL ||
-    `https://us-central1-${
-      getFirebaseProjectId() || "excalidraw-room-persistence"
-    }.cloudfunctions.net/api`
+    `https://us-central1-${projectId}.cloudfunctions.net/api`
   ).replace(/\/$/, "");
+};
 
 const callCloudApi = async <T>(
   path: string,

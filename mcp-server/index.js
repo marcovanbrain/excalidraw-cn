@@ -24,10 +24,11 @@ const apiRequest = async (path, init = {}) => {
   });
   const body =
     response.status === 204 ? null : await response.json().catch(() => null);
-  if (!response.ok)
+  if (!response.ok) {
     throw new Error(
       body?.error || `Excalidraw API returned ${response.status}.`,
     );
+  }
   return body;
 };
 
@@ -35,13 +36,18 @@ const unlockShareKey = async (wrappedKey, password) => {
   const match = wrappedKey.match(
     /^pw1\.([a-zA-Z0-9_-]+)\.([a-zA-Z0-9_-]+)\.([a-zA-Z0-9_-]+)$/,
   );
-  if (!match) throw new Error("The supplied scene key has an invalid format.");
-  if (!password) throw new Error("This share link requires scenePassword.");
+  if (!match) {
+    throw new Error("The supplied scene key has an invalid format.");
+  }
+  if (!password) {
+    throw new Error("This share link requires scenePassword.");
+  }
   const salt = Buffer.from(match[1], "base64url");
   const iv = Buffer.from(match[2], "base64url");
   const encryptedKey = Buffer.from(match[3], "base64url");
-  if (salt.length !== 16 || iv.length !== 12)
+  if (salt.length !== 16 || iv.length !== 12) {
     throw new Error("The protected scene key is invalid.");
+  }
   const material = await webcrypto.subtle.importKey(
     "raw",
     new TextEncoder().encode(password),
@@ -66,17 +72,19 @@ const unlockShareKey = async (wrappedKey, password) => {
 
 const keyFor = async (sceneId, suppliedKey, password) => {
   const key = suppliedKey || SCENE_KEYS[sceneId];
-  if (!key)
+  if (!key) {
     throw new Error(
       `No decryption key configured for scene ${sceneId}. Add it to EXCALIDRAW_SCENE_KEYS or supply sceneKey.`,
     );
+  }
   return key.startsWith("pw1.") ? unlockShareKey(key, password) : key;
 };
 
 const decryptPayload = async (encoded, keyValue) => {
   const bytes = Buffer.from(encoded, "base64");
-  if (bytes.length <= 12)
+  if (bytes.length <= 12) {
     throw new Error("Encrypted scene payload is incomplete.");
+  }
   const key = await webcrypto.subtle.importKey(
     "jwk",
     {

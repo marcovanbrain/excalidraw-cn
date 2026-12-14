@@ -1,12 +1,12 @@
 # Excalidraw CN REST API
 
-Deploy with the Firebase CLI from this directory:
+Deploy with the Firebase CLI from this directory, replacing `YOUR_FIREBASE_PROJECT_ID` with a project you own:
 
-```sh
-firebase deploy --only functions:api --project excalidraw-room-persistence
+```powershell
+firebase deploy --only functions:api --project YOUR_FIREBASE_PROJECT_ID
 ```
 
-The default URL is `https://us-central1-excalidraw-room-persistence.cloudfunctions.net/api`. Set `REACT_APP_CLOUD_API_URL` when building the web app if the function is hosted under a different project or region.
+The default URL is `https://us-central1-YOUR_FIREBASE_PROJECT_ID.cloudfunctions.net/api`. Set `REACT_APP_CLOUD_API_URL` when building the web app if the function is hosted under a different project or region. Do not deploy these functions to the upstream `excalidraw-room-persistence` project.
 
 ## Authentication
 
