@@ -25,6 +25,7 @@ import {
 } from "../app_constants";
 import { encodeFilesForUpload } from "./FileManager";
 import { saveFilesToFirebase } from "./firebase";
+import { protectShareKey } from "./sharePassword";
 
 export type SyncableExcalidrawElement = ExcalidrawElement & {
   _brand: "SyncableExcalidrawElement";
@@ -306,6 +307,8 @@ export const exportToBackend = async (
   elements: readonly ExcalidrawElement[],
   appState: AppState,
   files: BinaryFiles,
+  password = "",
+  expiresAt: number | null = null,
 ) => {
   const encryptionKey = await generateEncryptionKey("string");
 
@@ -336,16 +339,29 @@ export const exportToBackend = async (
     });
     const json = await response.json();
     if (json.id) {
-      const url = new URL("https://excalidraw.com/");
+      const shareKey = await protectShareKey(
+        encryptionKey,
+        password,
+        expiresAt,
+      );
+      const url = new URL(
+        password || expiresAt
+          ? window.location.origin
+          : "https://excalidraw.com/",
+      );
       // We need to store the key (and less importantly the id) as hash instead
       // of queryParam in order to never send it to the server
-      url.hash = `json=${json.id},${encryptionKey}`;
+      url.hash = `json=${json.id},${shareKey}`;
       const urlString = url.toString();
 
-      await saveFilesToFirebase({
+      const { erroredFiles } = await saveFilesToFirebase({
         prefix: `/files/shareLinks/${json.id}`,
         files: filesToUpload,
+        storageTarget: "official",
       });
+      if (erroredFiles.size) {
+        throw new Error("Some scene images could not be uploaded.");
+      }
 
       window.prompt(`🔒${t("alerts.uploadedSecurly")}`, urlString);
     } else if (json.error_class === "RequestTooLargeError") {

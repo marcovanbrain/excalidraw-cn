@@ -28,6 +28,20 @@ try {
   FIREBASE_CONFIG = {};
 }
 
+// Native Excalidraw import links read migration data from the official
+// project's public bucket. Keep cloud-workspace and collaboration data on the
+// user's Firebase project above.
+const OFFICIAL_EXCALIDRAW_FIREBASE_CONFIG = {
+  apiKey: "AIzaSyAd15pYlMci_xIp9ko6wkEsDzAAA0Dn0RU",
+  authDomain: "excalidraw-room-persistence.firebaseapp.com",
+  databaseURL: "https://excalidraw-room-persistence.firebaseio.com",
+  projectId: "excalidraw-room-persistence",
+  storageBucket: "excalidraw-room-persistence.appspot.com",
+  messagingSenderId: "654800341332",
+  appId: "1:654800341332:web:4a692de832b55bd57ce0c1",
+};
+const OFFICIAL_EXCALIDRAW_FIREBASE_APP_NAME = "excalidraw-official-storage";
+
 let firebasePromise: Promise<typeof import("firebase/app").default> | null =
   null;
 let firestorePromise: Promise<any> | null | true = null;
@@ -105,6 +119,20 @@ export const loadFirebaseStorage = async () => {
   return firebase;
 };
 
+export const loadOfficialFirebaseStorage = async () => {
+  const firebase = await _getFirebase();
+  await import(/* webpackChunkName: "storage" */ "firebase/storage");
+  const app =
+    firebase.apps.find(
+      (candidate) => candidate.name === OFFICIAL_EXCALIDRAW_FIREBASE_APP_NAME,
+    ) ||
+    firebase.initializeApp(
+      OFFICIAL_EXCALIDRAW_FIREBASE_CONFIG,
+      OFFICIAL_EXCALIDRAW_FIREBASE_APP_NAME,
+    );
+  return app;
+};
+
 interface FirebaseStoredScene {
   sceneVersion: number;
   iv: firebase.default.firestore.Blob;
@@ -166,11 +194,16 @@ export const isSavedToFirebase = (
 export const saveFilesToFirebase = async ({
   prefix,
   files,
+  storageTarget = "app",
 }: {
   prefix: string;
   files: { id: FileId; buffer: Uint8Array }[];
+  storageTarget?: "app" | "official";
 }) => {
-  const firebase = await loadFirebaseStorage();
+  const firebase =
+    storageTarget === "official"
+      ? await loadOfficialFirebaseStorage()
+      : await loadFirebaseStorage();
 
   const erroredFiles = new Map<FileId, true>();
   const savedFiles = new Map<FileId, true>();
@@ -310,6 +343,7 @@ export const loadFilesFromFirebase = async (
   prefix: string,
   decryptionKey: string,
   filesIds: readonly FileId[],
+  storageTarget: "app" | "official" = "app",
 ) => {
   const loadedFiles: BinaryFileData[] = [];
   const erroredFiles = new Map<FileId, true>();
@@ -317,9 +351,13 @@ export const loadFilesFromFirebase = async (
   await Promise.all(
     [...new Set(filesIds)].map(async (id) => {
       try {
-        const url = `https://firebasestorage.googleapis.com/v0/b/${
-          FIREBASE_CONFIG.storageBucket
-        }/o/${encodeURIComponent(prefix.replace(/^\//, ""))}%2F${id}`;
+        const storageBucket =
+          storageTarget === "official"
+            ? OFFICIAL_EXCALIDRAW_FIREBASE_CONFIG.storageBucket
+            : FIREBASE_CONFIG.storageBucket;
+        const url = `https://firebasestorage.googleapis.com/v0/b/${storageBucket}/o/${encodeURIComponent(
+          prefix.replace(/^\//, ""),
+        )}%2F${id}`;
         const response = await fetch(`${url}?alt=media`);
         if (response.status < 400) {
           const arrayBuffer = await response.arrayBuffer();

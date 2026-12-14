@@ -22,7 +22,17 @@ O script publica as regras do Firestore/Storage e a função `api` no ID configu
 
 A publicação de Cloud Functions exige que o projeto tenha o plano Blaze/billing habilitado e permissões adequadas. O uso pode gerar cobranças; confira os preços e limites do Firebase antes de habilitar.
 
-## 3. Conectar o site ao projeto
+## 3. Publicar a colaboração ao vivo
+
+O servidor oficial de colaboração não aceita conexões vindas do domínio personalizado. Este projeto inclui um servidor Socket.IO próprio para salas criptografadas, preparado para o Cloud Run. Instale o Google Cloud CLI, autentique com `gcloud auth login` e confirme que o billing e as APIs do Cloud Run e Cloud Build estão habilitados no projeto. Depois, execute no PowerShell:
+
+```powershell
+.\deploy-collab.ps1
+```
+
+Por padrão, o serviço é publicado em `southamerica-east1` e permite acesso público para que convidados entrem sem conta; os dados das cenas continuam criptografados no navegador. O serviço usa uma instância máxima para manter o estado das salas Socket.IO e afinidade de sessão para conexões longas. O Cloud Run/Cloud Build pode gerar cobranças. Após a publicação, copie a URL exibida para `REACT_APP_WS_SERVER_URL` no `.env.production` e nas variáveis de produção da Vercel e publique novamente o frontend.
+
+## 4. Conectar o site ao projeto
 
 Configure `REACT_APP_FIREBASE_CONFIG` com o JSON do app Web antes de compilar o site. Para produção, atualize essa variável no provedor de hospedagem (por exemplo, Vercel) e faça um novo deploy. A API usa por padrão `https://us-central1-SEU_ID_DO_PROJETO.cloudfunctions.net/api`; se usar outra região, configure `REACT_APP_CLOUD_API_URL`.
 

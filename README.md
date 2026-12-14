@@ -1,44 +1,44 @@
 ![](https://img.alicdn.com/imgextra/i3/O1CN01Fj9ngw1N77fY1yafL_!!6000000001522-2-tps-1639-395.png)
 
-A whiteboard supporting Chinese hand writing style and multi-canvas based on excalidraw.
+Um quadro branco baseado no Excalidraw, com estilo de escrita manual para caracteres chineses e suporte a várias telas.
 
 ### Try it now
 
 - ReveZone
-  - Handraw 已全面升级至 [ReveZone](https://github.com/revezone/revezone)（目前处在公测阶段，动动小手给个 star 吧），支持更方便的多画布文件管理和自定义字体，欢迎体验。
-    - Github 地址：https://github.com/revezone/revezone 👈 给个 Star 吧
-    - 线上体验版 (数据存储在浏览器): https://revezone.com
-    - 桌面应用版 (数据存储在本地): https://github.com/revezone/revezone/releases
+  - O Handraw evoluiu para o [ReveZone](https://github.com/revezone/revezone), atualmente em fase beta pública. Ele oferece gerenciamento de várias telas e fontes personalizadas.
+    - GitHub: https://github.com/revezone/revezone
+    - Versão on-line (dados armazenados no navegador): https://revezone.com
+    - Aplicativo para computador (dados armazenados localmente): https://github.com/revezone/revezone/releases
   - Handraw has been fully upgraded to [ReveZone](https://github.com/revezone/revezone), with more features and better experience, supporting desktop applications and custom fonts. Please go to use it now.
     - Github: https://github.com/revezone/revezone
     - Online (basic fuction): https://revezone.com
     - Desktop app (full function): https://github.com/revezone/revezone/releases
-- ~~Online Try (Deprecated，不推荐)~~
-  - ~~访问 [handraw.top](https://handraw.top/) 使用。~~
+- ~~Versão on-line (descontinuada e não recomendada)~~
+  - ~~Acesse [handraw.top](https://handraw.top/).~~
   - ~~Visit [handraw.top](https://handraw.top/) to use.~~
 - Obsidian Plugin
-  - 开源插件（欢迎 Star :point_right:）[obsidian-excalidraw-cn-plugin](https://github.com/korbinzhao/obsidian-excalidraw-cn-plugin) v1.0.0 开发完成，已通过官方评审，并上架。
+  - O plugin de código aberto [obsidian-excalidraw-cn-plugin](https://github.com/korbinzhao/obsidian-excalidraw-cn-plugin) versão 1.0.0 foi concluído, aprovado e publicado.
   - Comming soon, welcome to Star the plugin repo :point_right: [obsidian-excalidraw-cn-plugin](https://github.com/korbinzhao/obsidian-excalidraw-cn-plugin), v1.0.0 development done, official reviewing.
 
 ### :purple_heart:Sponsors
 
-> Welcome sponsors to contact me for customized advertising information. Quick link: <a href="https://github.com/korbinzhao/donate" target="_blank">投喂猫粮（大陆用户）</a> or <a href="https://www.buymeacoffee.com/korbinzhao" target="_blank">Buy me a coffee</a>.
+> Patrocinadores podem entrar em contato para informações sobre divulgação personalizada. Apoie pelo <a href="https://github.com/korbinzhao/donate" target="_blank">GitHub</a> ou pelo <a href="https://www.buymeacoffee.com/korbinzhao" target="_blank">Buy Me a Coffee</a>.
 
 Thanks for [all the sponsors](https://github.com/korbinzhao/donate/blob/main/HISTORY.md)
 
-#### Chinese Handwriting Style（中文手写效果）
+#### Estilo de escrita manual para caracteres chineses
 
 ![](https://img.alicdn.com/imgextra/i3/O1CN01TEf1Xy20EEpyKk91j_!!6000000006817-0-tps-2852-1620.jpg)
 
 ![](https://img.alicdn.com/imgextra/i4/O1CN01K0d6K51Iqr8fkojYy_!!6000000000945-0-tps-2876-1640.jpg)
 
-#### Windows System Support（Windows 支持）
+#### Suporte a Windows
 
 The Chinese handwriting fonts are different between MacOS and Windows systems. The displayed effect in the previous section is for MacOS, while the displayed effect here is for Windows.
 
-MacOS 系统和 Windows 系统下中文手写字体不同，前文展示效果为 MacOS 效果，这里的展示效果为 Windows 效果。 ![image](https://github.com/korbinzhao/excalidraw-cn/assets/5051627/cd73fb34-2957-4a58-a533-98abb21162ab)
+As fontes manuscritas para caracteres chineses variam entre macOS e Windows. A imagem anterior mostra o resultado no macOS; esta imagem mostra o resultado no Windows. ![image](https://github.com/korbinzhao/excalidraw-cn/assets/5051627/cd73fb34-2957-4a58-a533-98abb21162ab)
 
-#### Multiple Canvas（多画布能力）
+#### Várias telas
 
 ![](https://img.alicdn.com/imgextra/i2/O1CN01vGnzBy1kFa8ksoEGt_!!6000000004654-0-tps-1272-1020.jpg)
 
@@ -126,9 +126,9 @@ docker-compose up --build -d
 
 Pull requests are welcome. For major changes, please [open an issue](https://github.com/korbinzhao/excalidraw-cn/issues/new) first to discuss what you would like to change.
 
-## 投喂猫粮
+## Apoie o projeto
 
-国内小伙伴欢迎直接「<a href="https://afdian.net/a/wantian" target="_blank">投喂猫粮</a>」。
+Quem estiver na China continental também pode apoiar pelo <a href="https://afdian.net/a/wantian" target="_blank">Afdian</a>.
 
 ## Buy me a coffee
 

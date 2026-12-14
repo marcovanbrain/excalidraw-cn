@@ -288,11 +288,12 @@
     "disk_details": "Export the scene data to a file from which you can import later.",
     "disk_button": "Save to file",
     "link_title": "Shareable link",
-    "link_details": "Export as a read-only link.",
+    "link_details": "Export a read-only link. Add a password if you want to restrict access.",
     "link_button": "Export to Link",
     "excalidrawplus_description": "Save the scene to your Excalidraw+ workspace.",
     "excalidrawplus_button": "Export",
-    "excalidrawplus_exportError": "Couldn't export to Excalidraw+ at this moment..."
+    "excalidrawplus_exportError": "Couldn't export to Excalidraw+ at this moment...",
+    "excalidrawplus_popupBlocked": "Allow pop-up windows to export to Excalidraw+."
   },
   "helpDialog": {
     "blog": "Read our blog",
@@ -517,6 +518,9 @@
     "createShareLink": "Create and copy link",
     "sharePasswordTitle": "Password-protected scene",
     "sharePasswordPrompt": "Enter the password provided by the person who shared this scene.",
+    "createShareLinkPasswordTitle": "Protect the shareable link",
+    "createShareLinkPasswordPrompt": "Choose an optional password. Anyone opening this link will need it to view the scene.",
+    "continue": "Continue",
     "sharePasswordIncorrect": "The password is incorrect or the protected link is invalid. Reload the link and try again.",
     "shareExpired": "This share link has expired or is no longer available.",
     "openSharedScene": "Open scene",
@@ -634,4 +638,3 @@
     }
   }
 }
-

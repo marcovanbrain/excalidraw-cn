@@ -2,7 +2,10 @@ import React from "react";
 import { Card } from "../../components/Card";
 import { ToolButton } from "../../components/ToolButton";
 import { serializeAsJSON } from "../../data/json";
-import { loadFirebaseStorage, saveFilesToFirebase } from "../data/firebase";
+import {
+  loadOfficialFirebaseStorage,
+  saveFilesToFirebase,
+} from "../data/firebase";
 import { FileId, NonDeletedExcalidrawElement } from "../../element/types";
 import { AppState, BinaryFileData, BinaryFiles } from "../../types";
 import { nanoid } from "nanoid";
@@ -20,8 +23,9 @@ const exportToExcalidrawPlus = async (
   elements: readonly NonDeletedExcalidrawElement[],
   appState: AppState,
   files: BinaryFiles,
+  importWindow: Window,
 ) => {
-  const firebase = await loadFirebaseStorage();
+  const firebase = await loadOfficialFirebaseStorage();
 
   const id = `${nanoid(12)}`;
 
@@ -62,15 +66,19 @@ const exportToExcalidrawPlus = async (
       maxBytes: FILE_UPLOAD_MAX_BYTES,
     });
 
-    await saveFilesToFirebase({
+    const { erroredFiles } = await saveFilesToFirebase({
       prefix: `/migrations/files/scenes/${id}`,
       files: filesToUpload,
+      storageTarget: "official",
     });
+    if (erroredFiles.size) {
+      throw new Error(
+        "Some scene images could not be uploaded to Excalidraw+.",
+      );
+    }
   }
 
-  window.open(
-    `https://app.excalidraw.com/import?excalidraw=${id},${encryptionKey}`,
-  );
+  importWindow.location.href = `https://app.excalidraw.com/import?excalidraw=${id},${encryptionKey}`;
 };
 
 export const ExportToExcalidrawPlus: React.FC<{
@@ -93,10 +101,21 @@ export const ExportToExcalidrawPlus: React.FC<{
         aria-label={t("exportDialog.excalidrawplus_button")}
         showAriaLabel={true}
         onClick={async () => {
+          const importWindow = window.open("about:blank", "_blank");
+          if (!importWindow) {
+            onError(new Error(t("exportDialog.excalidrawplus_popupBlocked")));
+            return;
+          }
           try {
             trackEvent("export", "eplus", `ui (${getFrame()})`);
-            await exportToExcalidrawPlus(elements, appState, files);
+            await exportToExcalidrawPlus(
+              elements,
+              appState,
+              files,
+              importWindow,
+            );
           } catch (error: any) {
+            importWindow.close();
             console.error(error);
             if (error.name !== "AbortError") {
               onError(new Error(t("exportDialog.excalidrawplus_exportError")));

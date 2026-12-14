@@ -177,7 +177,7 @@ export const renameContainerNameToStorage = (
 ) => {
   if (!(oldName && newName)) {
     console.warn(
-      `oldName: ${oldName}, newName: ${newName} 不同时存在，无法重命名`,
+      `Não é possível renomear: os nomes antigo (${oldName}) e novo (${newName}) precisam existir.`,
     );
   }
 

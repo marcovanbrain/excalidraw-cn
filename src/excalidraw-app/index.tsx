@@ -85,11 +85,13 @@ import { isInitializedImageElement } from "../element/typeChecks";
 import { loadFilesFromFirebase } from "./data/firebase";
 import {
   autoSaveCloudScene,
+  getCloudShareExpiresAt,
   getCloudSceneRole,
   getCloudUserId,
   loadCloudScene,
   storeCloudSceneKey,
   unlockCloudSceneKey,
+  type CloudShareExpiration,
 } from "./data/cloudScenes";
 import { LocalData } from "./data/LocalData";
 import { saveLibraryItemsToStorage } from "./data/libraryStorage";
@@ -115,7 +117,9 @@ languageDetector.init({
 const initializeScene = async (opts: {
   collabAPI: CollabAPI;
   excalidrawAPI: ExcalidrawImperativeAPI;
-  requestCloudSharePassword: () => Promise<string | null>;
+  requestCloudSharePassword: (
+    mode?: "open" | "create",
+  ) => Promise<string | null>;
 }): Promise<
   { scene: ExcalidrawInitialDataState | null } & (
     | { isExternalScene: true; id: string; key: string }
@@ -125,7 +129,7 @@ const initializeScene = async (opts: {
   const searchParams = new URLSearchParams(window.location.search);
   const id = searchParams.get("id");
   const jsonBackendMatch = window.location.hash.match(
-    /^#json=([a-zA-Z0-9_-]+),([a-zA-Z0-9_-]+)$/,
+    /^#json=([a-zA-Z0-9_-]+),((?:[a-zA-Z0-9_-]+)|(?:pw1\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+)|(?:pw2\.\d+\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+)|(?:exp1\.\d+\.[a-zA-Z0-9_-]+))$/,
   );
   const cloudSceneMatch = window.location.hash.match(
     /^#cloud=([a-zA-Z0-9_-]+),((?:[a-zA-Z0-9_-]+)|(?:pw1\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+))$/,
@@ -153,7 +157,7 @@ const initializeScene = async (opts: {
     ) {
       let sceneKey = cloudSceneMatch[2];
       if (sceneKey.startsWith("pw1.")) {
-        const password = await opts.requestCloudSharePassword();
+        const password = await opts.requestCloudSharePassword("open");
         if (password === null) {
           return { scene, isExternalScene: false };
         }
@@ -221,11 +225,30 @@ const initializeScene = async (opts: {
       window.confirm(t("alerts.loadSceneOverridePrompt"))
     ) {
       if (jsonBackendMatch) {
-        scene = await loadScene(
-          jsonBackendMatch[1],
-          jsonBackendMatch[2],
-          localDataState,
-        );
+        let shareKey = jsonBackendMatch[2];
+        if (shareKey.startsWith("pw1.") || shareKey.startsWith("pw2.")) {
+          const password = await opts.requestCloudSharePassword("open");
+          if (password === null) {
+            return { scene, isExternalScene: false };
+          }
+          try {
+            shareKey = await unlockCloudSceneKey(shareKey, password);
+          } catch (_error) {
+            throw new Error(
+              _error instanceof Error && _error.message === "SHARE_LINK_EXPIRED"
+                ? t("cloudWorkspace.shareExpired")
+                : t("cloudWorkspace.sharePasswordIncorrect"),
+            );
+          }
+        } else if (shareKey.startsWith("exp1.")) {
+          try {
+            shareKey = await unlockCloudSceneKey(shareKey, "");
+          } catch (_error) {
+            throw new Error(t("cloudWorkspace.shareExpired"));
+          }
+        }
+        scene = await loadScene(jsonBackendMatch[1], shareKey, localDataState);
+        jsonBackendMatch[2] = shareKey;
       }
       scene.scrollToContent = true;
       if (!roomLinkData) {
@@ -321,6 +344,11 @@ const initializeScene = async (opts: {
 
 const currentLangCode = languageDetector.detect() || defaultLang.code;
 
+type ShareLinkOptions = {
+  password: string;
+  expiresAt: number | null;
+};
+
 export const langCodeAtom = atom(
   Array.isArray(currentLangCode) ? currentLangCode[0] : currentLangCode,
 );
@@ -328,9 +356,14 @@ export const langCodeAtom = atom(
 const ExcalidrawWrapper = () => {
   const [errorMessage, setErrorMessage] = useState("");
   const [cloudSharePasswordOpen, setCloudSharePasswordOpen] = useState(false);
+  const [cloudSharePasswordMode, setCloudSharePasswordMode] = useState<
+    "open" | "create"
+  >("open");
   const [cloudSharePassword, setCloudSharePassword] = useState("");
+  const [shareLinkExpiration, setShareLinkExpiration] =
+    useState<CloudShareExpiration>("never");
   const cloudSharePasswordResolver = useRef<
-    ((password: string | null) => void) | null
+    ((result: string | ShareLinkOptions | null) => void) | null
   >(null);
   const [langCode, setLangCode] = useAtom(langCodeAtom);
   // initial state
@@ -376,13 +409,26 @@ const ExcalidrawWrapper = () => {
   const [presentationOpen, setPresentationOpen] = useState(false);
   const requestCloudSharePassword = () =>
     new Promise<string | null>((resolve) => {
-      cloudSharePasswordResolver.current = resolve;
+      cloudSharePasswordResolver.current = (result) =>
+        resolve(typeof result === "string" ? result : null);
+      setCloudSharePasswordMode("open");
       setCloudSharePassword("");
       setCloudSharePasswordOpen(true);
     });
-  const resolveCloudSharePassword = (password: string | null) => {
+  const requestShareLinkOptions = () =>
+    new Promise<ShareLinkOptions | null>((resolve) => {
+      cloudSharePasswordResolver.current = (result) =>
+        resolve(typeof result === "object" ? result : null);
+      setCloudSharePasswordMode("create");
+      setCloudSharePassword("");
+      setShareLinkExpiration("never");
+      setCloudSharePasswordOpen(true);
+    });
+  const resolveCloudSharePassword = (
+    result: string | ShareLinkOptions | null,
+  ) => {
     setCloudSharePasswordOpen(false);
-    cloudSharePasswordResolver.current?.(password);
+    cloudSharePasswordResolver.current?.(result);
     cloudSharePasswordResolver.current = null;
   };
   const [isCollaborating] = useAtomWithInitialValue(isCollaboratingAtom, () => {
@@ -461,6 +507,7 @@ const ExcalidrawWrapper = () => {
             `${FIREBASE_STORAGE_PREFIXES.shareLinkFiles}/${data.id}`,
             data.key,
             fileIds,
+            "official",
           ).then(({ loadedFiles, erroredFiles }) => {
             excalidrawAPI.addFiles(loadedFiles);
             updateStaleImageStatuses({
@@ -771,6 +818,10 @@ const ExcalidrawWrapper = () => {
     if (exportedElements.length === 0) {
       return window.alert(t("alerts.cannotExportEmptyCanvas"));
     }
+    const shareOptions = await requestShareLinkOptions();
+    if (shareOptions === null) {
+      return;
+    }
     if (canvas) {
       try {
         await exportToBackend(
@@ -782,6 +833,8 @@ const ExcalidrawWrapper = () => {
               : getDefaultAppState().viewBackgroundColor,
           },
           files,
+          shareOptions.password,
+          shareOptions.expiresAt,
         );
       } catch (error: any) {
         if (error.name !== "AbortError") {
@@ -909,7 +962,11 @@ const ExcalidrawWrapper = () => {
       />
       {cloudSharePasswordOpen && (
         <Dialog
-          title={t("cloudWorkspace.sharePasswordTitle")}
+          title={
+            cloudSharePasswordMode === "create"
+              ? t("cloudWorkspace.createShareLinkPasswordTitle")
+              : t("cloudWorkspace.sharePasswordTitle")
+          }
           onCloseRequest={() => resolveCloudSharePassword(null)}
           closeOnClickOutside={false}
         >
@@ -917,24 +974,83 @@ const ExcalidrawWrapper = () => {
             className="CloudSharePasswordDialog"
             onSubmit={(event) => {
               event.preventDefault();
-              resolveCloudSharePassword(cloudSharePassword);
+              resolveCloudSharePassword(
+                cloudSharePasswordMode === "create"
+                  ? {
+                      password: cloudSharePassword,
+                      expiresAt: getCloudShareExpiresAt(shareLinkExpiration),
+                    }
+                  : cloudSharePassword,
+              );
             }}
           >
-            <p>{t("cloudWorkspace.sharePasswordPrompt")}</p>
+            <p>
+              {t(
+                cloudSharePasswordMode === "create"
+                  ? "cloudWorkspace.createShareLinkPasswordPrompt"
+                  : "cloudWorkspace.sharePasswordPrompt",
+              )}
+            </p>
             <input
               autoFocus
               className="CloudWorkspaceDialog__input"
               type="password"
               autoComplete="current-password"
+              required={cloudSharePasswordMode === "open"}
+              placeholder={
+                cloudSharePasswordMode === "create"
+                  ? t("cloudWorkspace.sharePasswordOptional")
+                  : undefined
+              }
               value={cloudSharePassword}
               onChange={(event) => setCloudSharePassword(event.target.value)}
               aria-label={t("cloudWorkspace.sharePassword")}
             />
+            {cloudSharePasswordMode === "create" && (
+              <>
+                <label htmlFor="share-link-expiration">
+                  {t("cloudWorkspace.shareExpiration")}
+                </label>
+                <select
+                  id="share-link-expiration"
+                  className="CloudWorkspaceDialog__input"
+                  value={shareLinkExpiration}
+                  onChange={(event) =>
+                    setShareLinkExpiration(
+                      event.target.value as CloudShareExpiration,
+                    )
+                  }
+                >
+                  <option value="never">
+                    {t("cloudWorkspace.shareExpiresNever")}
+                  </option>
+                  <option value="10m">
+                    {t("cloudWorkspace.shareExpires10Minutes")}
+                  </option>
+                  <option value="1h">
+                    {t("cloudWorkspace.shareExpires1Hour")}
+                  </option>
+                  <option value="1d">
+                    {t("cloudWorkspace.shareExpires1Day")}
+                  </option>
+                  <option value="1w">
+                    {t("cloudWorkspace.shareExpires1Week")}
+                  </option>
+                  <option value="1m">
+                    {t("cloudWorkspace.shareExpires1Month")}
+                  </option>
+                </select>
+              </>
+            )}
             <button
               className="excalidraw-button CloudWorkspaceDialog__primary"
               type="submit"
             >
-              {t("cloudWorkspace.openSharedScene")}
+              {t(
+                cloudSharePasswordMode === "create"
+                  ? "cloudWorkspace.continue"
+                  : "cloudWorkspace.openSharedScene",
+              )}
             </button>
           </form>
         </Dialog>

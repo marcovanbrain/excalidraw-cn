@@ -15,6 +15,19 @@ import {
 import { randomId } from "../../random";
 import { t } from "../../i18n";
 import type { QuerySnapshot } from "@firebase/firestore-types";
+import { protectShareKey, unlockShareKey } from "./sharePassword";
+
+export const protectCloudSceneKey = protectShareKey;
+export const unlockCloudSceneKey = unlockShareKey;
+
+const bytesToBase64 = (bytes: Uint8Array) => {
+  let binary = "";
+  bytes.forEach((byte) => (binary += String.fromCharCode(byte)));
+  return window.btoa(binary);
+};
+
+const base64ToBytes = (value: string) =>
+  Uint8Array.from(window.atob(value), (character) => character.charCodeAt(0));
 
 const CLOUD_KEY_PREFIX = "excalidraw_cloud_scene_key_";
 
@@ -68,85 +81,6 @@ export type CloudSceneComment = {
   authorName: string;
   text: string;
   createdAt: number;
-};
-
-const bytesToBase64 = (bytes: Uint8Array) => {
-  let binary = "";
-  bytes.forEach((byte) => (binary += String.fromCharCode(byte)));
-  return window.btoa(binary);
-};
-
-const base64ToBytes = (value: string) =>
-  Uint8Array.from(window.atob(value), (character) => character.charCodeAt(0));
-
-const encodeBase64Url = (bytes: Uint8Array) =>
-  bytesToBase64(bytes)
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/, "");
-
-const decodeBase64Url = (value: string) => {
-  const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
-  return base64ToBytes(base64 + "=".repeat((4 - (base64.length % 4)) % 4));
-};
-
-const deriveSharePasswordKey = async (password: string, salt: Uint8Array) => {
-  const material = await window.crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(password),
-    "PBKDF2",
-    false,
-    ["deriveKey"],
-  );
-  return window.crypto.subtle.deriveKey(
-    { name: "PBKDF2", salt, iterations: 250000, hash: "SHA-256" },
-    material,
-    { name: "AES-GCM", length: 256 },
-    false,
-    ["encrypt", "decrypt"],
-  );
-};
-
-export const protectCloudSceneKey = async (key: string, password: string) => {
-  if (!password) {
-    return key;
-  }
-  const salt = window.crypto.getRandomValues(new Uint8Array(16));
-  const iv = window.crypto.getRandomValues(new Uint8Array(12));
-  const wrappingKey = await deriveSharePasswordKey(password, salt);
-  const encryptedKey = await window.crypto.subtle.encrypt(
-    { name: "AES-GCM", iv },
-    wrappingKey,
-    new TextEncoder().encode(key),
-  );
-  return `pw1.${encodeBase64Url(salt)}.${encodeBase64Url(iv)}.${encodeBase64Url(
-    new Uint8Array(encryptedKey),
-  )}`;
-};
-
-export const unlockCloudSceneKey = async (
-  protectedKey: string,
-  password: string,
-) => {
-  const match = protectedKey.match(
-    /^pw1\.([a-zA-Z0-9_-]+)\.([a-zA-Z0-9_-]+)\.([a-zA-Z0-9_-]+)$/,
-  );
-  if (!match) {
-    throw new Error("This password-protected link is invalid.");
-  }
-  const salt = decodeBase64Url(match[1]);
-  const iv = decodeBase64Url(match[2]);
-  const encryptedKey = decodeBase64Url(match[3]);
-  if (salt.length !== 16 || iv.length !== 12) {
-    throw new Error("This password-protected link is invalid.");
-  }
-  const wrappingKey = await deriveSharePasswordKey(password, salt);
-  const key = await window.crypto.subtle.decrypt(
-    { name: "AES-GCM", iv },
-    wrappingKey,
-    encryptedKey,
-  );
-  return new TextDecoder().decode(key);
 };
 
 const getAuth = async () => {

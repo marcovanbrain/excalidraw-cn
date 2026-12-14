@@ -68,7 +68,7 @@ export const SwitchSceneDialog = ({
                     {scene}
                   </span>
                   <Popconfirm
-                    title={`确定删除 ${scene} 吗?`}
+                    title={`Tem certeza de que deseja excluir ${scene}?`}
                     onConfirm={() => {
                       removeContainerFromStorage(scene);
                       if (currentContainerName === scene) {

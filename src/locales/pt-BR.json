@@ -283,11 +283,12 @@
     "disk_details": "Exportar os dados da cena para um arquivo que você poderá importar mais tarde.",
     "disk_button": "Salvar em um arquivo",
     "link_title": "Link compartilhável",
-    "link_details": "Exportar como link de apenas leitura.",
+    "link_details": "Gere um link somente para leitura. Se quiser, proteja o acesso com uma senha.",
     "link_button": "Exportar link",
     "excalidrawplus_description": "Salvar a cena na sua área de trabalho Excalidraw+.",
     "excalidrawplus_button": "Exportar",
-    "excalidrawplus_exportError": "Não é possível exportar para o Excalidraw+ neste momento..."
+    "excalidrawplus_exportError": "Não é possível exportar para o Excalidraw+ neste momento...",
+    "excalidrawplus_popupBlocked": "Permita janelas pop-up para exportar para o Excalidraw+."
   },
   "helpDialog": {
     "blog": "Leia o nosso blog",
@@ -512,6 +513,9 @@
     "createShareLink": "Criar e copiar link",
     "sharePasswordTitle": "Cena protegida por senha",
     "sharePasswordPrompt": "Digite a senha enviada pela pessoa que compartilhou esta cena.",
+    "createShareLinkPasswordTitle": "Proteger link compartilhável",
+    "createShareLinkPasswordPrompt": "Escolha uma senha opcional. Quem abrir o link precisará dela para ver a cena.",
+    "continue": "Continuar",
     "sharePasswordIncorrect": "A senha está incorreta ou o link protegido é inválido. Recarregue o link e tente novamente.",
     "shareExpired": "Este link expirou ou não está mais disponível.",
     "openSharedScene": "Abrir cena",
@@ -629,4 +633,3 @@
     }
   }
 }
-
