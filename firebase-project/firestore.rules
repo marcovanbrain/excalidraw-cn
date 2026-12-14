@@ -63,7 +63,7 @@ service cloud.firestore {
             scene().ownerUid == request.auth.uid ||
             ('members' in scene() && scene().members.get(request.auth.uid, '') in ['view', 'edit']) ||
             ('teamId' in scene() && scene().teamId != null &&
-              firestore.get(/databases/$(database)/documents/teams/$(scene().teamId)).data.members.get(request.auth.uid, '') in ['view', 'edit'])
+              get(/databases/$(database)/documents/teams/$(scene().teamId)).data.members.get(request.auth.uid, '') in ['view', 'edit'])
           );
         }
         function activePublicShare() {

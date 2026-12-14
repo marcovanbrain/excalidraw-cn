@@ -2,8 +2,9 @@
 
 const fs = require("fs");
 const path = require("path");
-const versionFile = path.join("build", "version.json");
-const indexFile = path.join("build", "index.html");
+const buildPath = process.env.BUILD_PATH || "build";
+const versionFile = path.join(buildPath, "version.json");
+const indexFile = path.join(buildPath, "index.html");
 
 const versionDate = (date) => date.toISOString().replace(".000", "");
 
