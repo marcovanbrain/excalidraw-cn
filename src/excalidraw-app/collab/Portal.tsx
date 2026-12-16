@@ -19,6 +19,7 @@ import { newElementWith } from "../../element/mutateElement";
 import { BroadcastedExcalidrawElement } from "./reconciliation";
 import { encryptData } from "../../data/encryption";
 import { PRECEDING_ELEMENT_KEY } from "../../constants";
+import { CollaborationMediaSignal } from "../data";
 
 class Portal {
   collab: TCollabClass;
@@ -195,6 +196,16 @@ class Portal {
         true, // volatile
       );
     }
+  };
+
+  broadcastMediaSignal = (to: string, signal: CollaborationMediaSignal) => {
+    if (!this.socket?.id || !this.roomId) {
+      return;
+    }
+    return this._broadcastSocketData({
+      type: "MEDIA_SIGNAL",
+      payload: { from: this.socket.id, to, signal },
+    } as SocketUpdateData);
   };
 
   broadcastMouseLocation = (payload: {

@@ -151,9 +151,9 @@ const languages = {
   "ta-IN": "Tamil",
   "tr-TR": "Türkçe",
   "uk-UA": "Українська",
-  "zh-CN": "简体中文",
-  "zh-HK": "繁體中文 (香港)",
-  "zh-TW": "繁體中文",
+  "zh-CN": "Chinês simplificado",
+  "zh-HK": "Chinês tradicional (Hong Kong)",
+  "zh-TW": "Chinês tradicional",
   "vi-VN": "Tiếng Việt",
   "mr-IN": "मराठी",
 };

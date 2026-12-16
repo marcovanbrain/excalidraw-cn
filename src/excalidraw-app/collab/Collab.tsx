@@ -32,6 +32,7 @@ import {
   getCollaborationLink,
   getCollabServer,
   getSyncableElements,
+  CollaborationMediaSignal,
   SocketUpdateDataSource,
   SyncableExcalidrawElement,
 } from "../data";
@@ -93,6 +94,12 @@ export interface CollabAPI {
   syncElements: CollabInstance["syncElements"];
   fetchImageFilesFromFirebase: CollabInstance["fetchImageFilesFromFirebase"];
   setUsername: (username: string) => void;
+  getMediaPeerInfo: () => { localId: string; peerIds: string[] };
+  broadcastMediaSignal: (to: string, signal: CollaborationMediaSignal) => void;
+  subscribeMediaSignals: (
+    listener: (from: string, signal: CollaborationMediaSignal) => void,
+  ) => () => void;
+  subscribeMediaPeers: (listener: (peerIds: string[]) => void) => () => void;
 }
 
 interface PublicProps {
@@ -111,6 +118,10 @@ class Collab extends PureComponent<Props, CollabState> {
   private socketInitializationTimer?: number;
   private lastBroadcastedOrReceivedSceneVersion: number = -1;
   private collaborators = new Map<string, Collaborator>();
+  private mediaSignalListeners = new Set<
+    (from: string, signal: CollaborationMediaSignal) => void
+  >();
+  private mediaPeerListeners = new Set<(peerIds: string[]) => void>();
 
   constructor(props: Props) {
     super(props);
@@ -162,6 +173,10 @@ class Collab extends PureComponent<Props, CollabState> {
       fetchImageFilesFromFirebase: this.fetchImageFilesFromFirebase,
       stopCollaboration: this.stopCollaboration,
       setUsername: this.setUsername,
+      getMediaPeerInfo: this.getMediaPeerInfo,
+      broadcastMediaSignal: this.broadcastMediaSignal,
+      subscribeMediaSignals: this.subscribeMediaSignals,
+      subscribeMediaPeers: this.subscribeMediaPeers,
     };
 
     jotaiStore.set(collabAPIAtom, collabAPI);
@@ -312,6 +327,7 @@ class Collab extends PureComponent<Props, CollabState> {
       this.excalidrawAPI.updateScene({
         collaborators: this.collaborators,
       });
+      this.mediaPeerListeners.forEach((listener) => listener([]));
       LocalData.resumeSave("collaboration");
     }
   };
@@ -523,6 +539,15 @@ class Collab extends PureComponent<Props, CollabState> {
             });
             break;
           }
+          case "MEDIA_SIGNAL": {
+            const { from, to, signal } = decryptedData.payload;
+            if (to === this.portal.socket?.id && this.collaborators.has(from)) {
+              this.mediaSignalListeners.forEach((listener) =>
+                listener(from, signal),
+              );
+            }
+            break;
+          }
         }
       },
     );
@@ -587,9 +612,15 @@ class Collab extends PureComponent<Props, CollabState> {
         console.error(error);
       } finally {
         this.portal.socketInitialized = true;
+        this.mediaPeerListeners.forEach((listener) =>
+          listener([...this.collaborators.keys()]),
+        );
       }
     } else {
       this.portal.socketInitialized = true;
+      this.mediaPeerListeners.forEach((listener) =>
+        listener([...this.collaborators.keys()]),
+      );
     }
     return null;
   };
@@ -718,7 +749,35 @@ class Collab extends PureComponent<Props, CollabState> {
     }
     this.collaborators = collaborators;
     this.excalidrawAPI.updateScene({ collaborators });
+    this.mediaPeerListeners.forEach((listener) =>
+      listener([...collaborators.keys()]),
+    );
   }
+
+  private getMediaPeerInfo = () => ({
+    localId: this.portal.socket?.id || "",
+    peerIds: [...this.collaborators.keys()],
+  });
+
+  private broadcastMediaSignal = (
+    to: string,
+    signal: CollaborationMediaSignal,
+  ) => {
+    void this.portal.broadcastMediaSignal(to, signal);
+  };
+
+  private subscribeMediaSignals = (
+    listener: (from: string, signal: CollaborationMediaSignal) => void,
+  ) => {
+    this.mediaSignalListeners.add(listener);
+    return () => this.mediaSignalListeners.delete(listener);
+  };
+
+  private subscribeMediaPeers = (listener: (peerIds: string[]) => void) => {
+    this.mediaPeerListeners.add(listener);
+    listener([...this.collaborators.keys()]);
+    return () => this.mediaPeerListeners.delete(listener);
+  };
 
   public setLastBroadcastedOrReceivedSceneVersion = (version: number) => {
     this.lastBroadcastedOrReceivedSceneVersion = version;

@@ -62,11 +62,45 @@ export const importFromLocalStorage = () => {
   let appState = null;
   if (savedState) {
     try {
+      const persistedAppState = clearAppStateForLocalStorage(
+        JSON.parse(savedState) as Partial<AppState>,
+      );
+      const elementIds = new Set(elements.map((element) => element.id));
+      const groupIds = new Set(
+        elements.flatMap((element) => element.groupIds || []),
+      );
+      const keepExistingIds = (ids: Record<string, boolean> = {}) =>
+        Object.fromEntries(
+          Object.entries(ids).filter(
+            ([id, isSelected]) => isSelected && elementIds.has(id),
+          ),
+        );
+      const selectedGroupIds = Object.fromEntries(
+        Object.entries(persistedAppState.selectedGroupIds || {}).filter(
+          ([id, isSelected]) => isSelected && groupIds.has(id),
+        ),
+      );
       appState = {
         ...getDefaultAppState(),
-        ...clearAppStateForLocalStorage(
-          JSON.parse(savedState) as Partial<AppState>,
+        ...persistedAppState,
+        selectedElementIds: keepExistingIds(
+          persistedAppState.selectedElementIds,
         ),
+        previousSelectedElementIds: keepExistingIds(
+          persistedAppState.previousSelectedElementIds,
+        ),
+        selectedGroupIds,
+        editingGroupId:
+          persistedAppState.editingGroupId &&
+          groupIds.has(persistedAppState.editingGroupId)
+            ? persistedAppState.editingGroupId
+            : null,
+        selectedLinearElement:
+          persistedAppState.selectedLinearElement &&
+          elementIds.has(persistedAppState.selectedLinearElement.elementId)
+            ? persistedAppState.selectedLinearElement
+            : null,
+        ...(elements.length === 0 ? { openMenu: null } : {}),
       };
     } catch (error: any) {
       console.error(error);
@@ -126,7 +160,7 @@ export const setContainerNameToStorage = (name: string) => {
 };
 
 export const getContainerIdFromStorage = () => {
-  localStorage.getItem(STORAGE_KEYS.LOCAL_STORAGE_CONTAINER_ID);
+  return localStorage.getItem(STORAGE_KEYS.LOCAL_STORAGE_CONTAINER_ID);
 };
 
 export const getContainerNameFromStorage = () => {
@@ -177,7 +211,7 @@ export const renameContainerNameToStorage = (
 ) => {
   if (!(oldName && newName)) {
     console.warn(
-      `oldName: ${oldName}, newName: ${newName} 不同时存在，无法重命名`,
+      `Não é possível renomear: os nomes antigo (${oldName}) e novo (${newName}) precisam existir.`,
     );
   }
 

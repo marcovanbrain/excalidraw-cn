@@ -25,6 +25,7 @@ import {
 } from "../app_constants";
 import { encodeFilesForUpload } from "./FileManager";
 import { saveFilesToFirebase } from "./firebase";
+import { protectShareKey } from "./sharePassword";
 
 export type SyncableExcalidrawElement = ExcalidrawElement & {
   _brand: "SyncableExcalidrawElement";
@@ -67,11 +68,19 @@ export const getCollabServer = async (): Promise<{
   url: string;
   polling: boolean;
 }> => {
-  if (process.env.REACT_APP_WS_SERVER_URL) {
-    return {
-      url: process.env.REACT_APP_WS_SERVER_URL,
-      polling: true,
-    };
+  const configuredServer = process.env.REACT_APP_WS_SERVER_URL;
+  if (configuredServer) {
+    try {
+      const parsedServer = new URL(configuredServer);
+      if (["http:", "https:"].includes(parsedServer.protocol)) {
+        return {
+          url: parsedServer.toString().replace(/\/$/, ""),
+          polling: true,
+        };
+      }
+    } catch {
+      // Ignore malformed deployment overrides and use the portal resolver.
+    }
   }
 
   try {
@@ -88,6 +97,13 @@ export const getCollabServer = async (): Promise<{
 export type EncryptedData = {
   data: ArrayBuffer;
   iv: Uint8Array;
+};
+
+export type CollaborationMediaSignal = {
+  type: "offer" | "answer" | "candidate" | "renegotiate" | "hangup";
+  description?: RTCSessionDescriptionInit;
+  candidate?: RTCIceCandidateInit;
+  mediaKinds?: Array<"audio" | "video">;
 };
 
 export type SocketUpdateDataSource = {
@@ -119,6 +135,14 @@ export type SocketUpdateDataSource = {
       socketId: string;
       userState: UserIdleState;
       username: string;
+    };
+  };
+  MEDIA_SIGNAL: {
+    type: "MEDIA_SIGNAL";
+    payload: {
+      from: string;
+      to: string;
+      signal: CollaborationMediaSignal;
     };
   };
 };
@@ -283,6 +307,8 @@ export const exportToBackend = async (
   elements: readonly ExcalidrawElement[],
   appState: AppState,
   files: BinaryFiles,
+  password = "",
+  expiresAt: number | null = null,
 ) => {
   const encryptionKey = await generateEncryptionKey("string");
 
@@ -313,16 +339,29 @@ export const exportToBackend = async (
     });
     const json = await response.json();
     if (json.id) {
-      const url = new URL(window.location.href);
+      const shareKey = await protectShareKey(
+        encryptionKey,
+        password,
+        expiresAt,
+      );
+      const url = new URL(
+        password || expiresAt
+          ? window.location.origin
+          : "https://excalidraw.com/",
+      );
       // We need to store the key (and less importantly the id) as hash instead
       // of queryParam in order to never send it to the server
-      url.hash = `json=${json.id},${encryptionKey}`;
+      url.hash = `json=${json.id},${shareKey}`;
       const urlString = url.toString();
 
-      await saveFilesToFirebase({
+      const { erroredFiles } = await saveFilesToFirebase({
         prefix: `/files/shareLinks/${json.id}`,
         files: filesToUpload,
+        storageTarget: "official",
       });
+      if (erroredFiles.size) {
+        throw new Error("Some scene images could not be uploaded.");
+      }
 
       window.prompt(`🔒${t("alerts.uploadedSecurly")}`, urlString);
     } else if (json.error_class === "RequestTooLargeError") {

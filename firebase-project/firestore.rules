@@ -1,10 +1,130 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /{document=**} {
-      allow get, write: if true;
-      // never set this to true, otherwise anyone can delete anyone else's drawing.
-      allow list: if false;
+    // Live rooms contain only encrypted payloads. The room key is stored in
+    // the URL fragment and is never sent to Firestore.
+    match /scenes/{roomId} {
+      allow get, create, update: if true;
+      allow list, delete: if false;
+    }
+
+    // Cloud scenes are private by default. Public links expose ciphertext only.
+    match /cloudScenes/{sceneId} {
+      function signedIn() {
+        return request.auth != null;
+      }
+      function isOwner() {
+        return signedIn() && resource.data.ownerUid == request.auth.uid;
+      }
+      function role() {
+        return signedIn() && 'members' in resource.data
+          ? resource.data.members.get(request.auth.uid, '')
+          : '';
+      }
+      function teamRole() {
+        return signedIn() && 'teamId' in resource.data && resource.data.teamId != null
+          ? get(/databases/$(database)/documents/teams/$(resource.data.teamId)).data.members.get(request.auth.uid, '')
+          : '';
+      }
+      function activePublicShare() {
+        return resource.data.publicRead == true &&
+          (!('shareExpiresAt' in resource.data) || resource.data.shareExpiresAt == null ||
+            request.time.toMillis() < resource.data.shareExpiresAt);
+      }
+
+      allow get: if activePublicShare() || isOwner() || role() in ['view', 'edit'] || teamRole() in ['view', 'edit'];
+      allow list: if isOwner() || role() in ['view', 'edit'] || teamRole() in ['view', 'edit'];
+      allow create: if signedIn() &&
+        request.resource.data.ownerUid == request.auth.uid &&
+        request.resource.data.keys().hasAll(['name', 'ownerUid', 'folderId', 'teamId', 'publicRead', 'members', 'updatedAt', 'payloadPath']) &&
+        request.resource.data.keys().hasOnly(['name', 'ownerUid', 'folderId', 'teamId', 'publicRead', 'shareExpiresAt', 'members', 'updatedAt', 'payloadPath']) &&
+        request.resource.data.name is string &&
+        request.resource.data.name.size() <= 120 &&
+        (!('shareExpiresAt' in request.resource.data) || request.resource.data.shareExpiresAt == null || request.resource.data.shareExpiresAt is int) &&
+        (request.resource.data.teamId == null ||
+          get(/databases/$(database)/documents/teams/$(request.resource.data.teamId)).data.ownerUid == request.auth.uid);
+      allow update: if (isOwner() &&
+        (request.resource.data.teamId == null ||
+          get(/databases/$(database)/documents/teams/$(request.resource.data.teamId)).data.ownerUid == request.auth.uid)) || (
+        (role() == 'edit' || teamRole() == 'edit') &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['payloadPath', 'updatedAt'])
+      );
+      allow delete: if isOwner();
+
+      match /comments/{commentId} {
+        function scene() {
+          return get(/databases/$(database)/documents/cloudScenes/$(sceneId)).data;
+        }
+        function commentSignedIn() {
+          return request.auth != null;
+        }
+        function isSceneMember() {
+          return commentSignedIn() && (
+            scene().ownerUid == request.auth.uid ||
+            ('members' in scene() && scene().members.get(request.auth.uid, '') in ['view', 'edit']) ||
+            ('teamId' in scene() && scene().teamId != null &&
+              get(/databases/$(database)/documents/teams/$(scene().teamId)).data.members.get(request.auth.uid, '') in ['view', 'edit'])
+          );
+        }
+        function activePublicShare() {
+          return scene().publicRead == true &&
+            (!('shareExpiresAt' in scene()) || scene().shareExpiresAt == null ||
+              request.time.toMillis() < scene().shareExpiresAt);
+        }
+
+        allow get, list: if activePublicShare() || isSceneMember();
+        allow create: if commentSignedIn() &&
+          (isSceneMember() || activePublicShare()) &&
+          request.resource.data.authorUid == request.auth.uid &&
+          request.resource.data.keys().hasAll(['authorUid', 'body', 'iv', 'createdAt']) &&
+          request.resource.data.keys().hasOnly(['authorUid', 'body', 'iv', 'createdAt']) &&
+          request.resource.data.body is string &&
+          request.resource.data.body.size() <= 12000 &&
+          request.resource.data.iv is string &&
+          request.resource.data.iv.size() <= 32 &&
+          request.resource.data.createdAt is int;
+        allow update: if commentSignedIn() &&
+          (resource.data.authorUid == request.auth.uid || scene().ownerUid == request.auth.uid) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['body', 'iv']) &&
+          request.resource.data.body is string &&
+          request.resource.data.body.size() <= 12000 &&
+          request.resource.data.iv is string &&
+          request.resource.data.iv.size() <= 32;
+        allow delete: if commentSignedIn() &&
+          (resource.data.authorUid == request.auth.uid || scene().ownerUid == request.auth.uid);
+      }
+    }
+
+    match /teams/{teamId} {
+      function signedIn() {
+        return request.auth != null;
+      }
+      function isOwner() {
+        return signedIn() && resource.data.ownerUid == request.auth.uid;
+      }
+      function role() {
+        return signedIn() && 'members' in resource.data
+          ? resource.data.members.get(request.auth.uid, '')
+          : '';
+      }
+
+      allow get, list: if isOwner() || role() in ['view', 'edit'];
+      allow create: if signedIn() &&
+        request.resource.data.ownerUid == request.auth.uid &&
+        request.resource.data.keys().hasAll(['name', 'ownerUid', 'members', 'createdAt']) &&
+        request.resource.data.keys().hasOnly(['name', 'ownerUid', 'members', 'createdAt']) &&
+        request.resource.data.name is string &&
+        request.resource.data.name.size() > 0 &&
+        request.resource.data.name.size() <= 80 &&
+        request.resource.data.members is map;
+      allow update: if isOwner() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'members']);
+      allow delete: if isOwner();
+    }
+
+    match /users/{userId}/folders/{folderId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
     }
   }
 }
+

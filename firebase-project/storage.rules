@@ -2,10 +2,42 @@ rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
     match /{files}/rooms/{room}/{file} {
-    	allow get, write: if true;
+      allow get, create, update: if true;
     }
     match /{files}/shareLinks/{shareLink}/{file} {
-    	allow get, write: if true;
+      allow get, create, update: if true;
+    }
+    match /users/{ownerUid}/cloud-scenes/{sceneId} {
+      function scene() {
+        return firestore.get(/databases/(default)/documents/cloudScenes/$(sceneId)).data;
+      }
+      function signedIn() {
+        return request.auth != null;
+      }
+      function role() {
+        return signedIn() && 'members' in scene()
+          ? scene().members.get(request.auth.uid, '')
+          : '';
+      }
+      function teamRole() {
+        return signedIn() && 'teamId' in scene() && scene().teamId != null
+          ? firestore.get(/databases/(default)/documents/teams/$(scene().teamId)).data.members.get(request.auth.uid, '')
+          : '';
+      }
+      function activePublicShare() {
+        return scene().publicRead == true &&
+          (!('shareExpiresAt' in scene()) || scene().shareExpiresAt == null ||
+            request.time.toMillis() < scene().shareExpiresAt);
+      }
+      allow read: if activePublicShare() || (
+        signedIn() &&
+        (scene().ownerUid == request.auth.uid || role() in ['view', 'edit'] || teamRole() in ['view', 'edit'])
+      );
+      allow create, update: if signedIn() && (
+        scene().ownerUid == request.auth.uid || role() == 'edit' || teamRole() == 'edit'
+      );
+      allow delete: if signedIn() && scene().ownerUid == request.auth.uid;
     }
   }
 }
+

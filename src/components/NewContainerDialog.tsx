@@ -8,11 +8,12 @@ import { Button } from "./Button";
 import { message } from "antd";
 import {
   getContainerListFromStorage,
+  getContainerNameFromStorage,
   setContainerNameToStorage,
   setContainerListToStorage,
-  setElementsToStorage,
 } from "../excalidraw-app/data/localStorage";
 import { RESVERED_LOCALSTORAGE_KEYS } from "../excalidraw-app/app_constants";
+import { LocalData } from "../excalidraw-app/data/LocalData";
 
 export const NewSceneDialog = ({
   // elements,
@@ -43,7 +44,7 @@ export const NewSceneDialog = ({
             type="text"
             placeholder={t("labels.inputNewContainerName")}
             style={{ minWidth: 500 }}
-            defaultValue={newContainerName}
+            value={newContainerName}
             onChange={(e) => {
               setNewContainerName(e.target.value);
             }}
@@ -57,22 +58,57 @@ export const NewSceneDialog = ({
               backgroundColor: "#6965db",
               color: "#fff",
             }}
-            onSelect={() => {
+            onSelect={async () => {
               const containerList: string[] = getContainerListFromStorage();
+              const sceneName = newContainerName.trim();
 
-              if (containerList.includes(newContainerName)) {
-                message.error(`画布 ${newContainerName} 已存在，无需重复创建`);
+              if (!sceneName) {
+                message.error("Enter a name for the new scene.");
                 return;
               }
 
-              if (RESVERED_LOCALSTORAGE_KEYS.includes(newContainerName)) {
-                message.error(`请不要以 excalidraw_ 开头进行画布命名`);
+              if (
+                containerList.includes(sceneName) ||
+                localStorage.getItem(sceneName) !== null
+              ) {
+                message.error(`A scene named “${sceneName}” already exists.`);
                 return;
               }
 
-              setContainerNameToStorage(newContainerName);
-              setContainerListToStorage([...containerList, newContainerName]);
-              setElementsToStorage([]);
+              if (
+                RESVERED_LOCALSTORAGE_KEYS.some(
+                  (key) => key.toLowerCase() === sceneName.toLowerCase(),
+                ) ||
+                sceneName.toLowerCase().startsWith("excalidraw_")
+              ) {
+                message.error("Scene names cannot start with “excalidraw_”.");
+                return;
+              }
+
+              const previousSceneName = getContainerNameFromStorage();
+
+              try {
+                // Flush any pending autosave while the current scene is still
+                // active so it cannot write over the new scene after switching.
+                await LocalData.flushSave();
+                // Write the new scene before switching the active scene. If
+                // storage is full, this leaves the current scene untouched.
+                localStorage.setItem(sceneName, "[]");
+                setContainerListToStorage([...containerList, sceneName]);
+                setContainerNameToStorage(sceneName);
+              } catch {
+                localStorage.removeItem(sceneName);
+                try {
+                  setContainerListToStorage(containerList);
+                  setContainerNameToStorage(previousSceneName);
+                } catch {
+                  // Keep the original storage error visible to the user.
+                }
+                message.error(
+                  "Could not create the scene. Check available browser storage and try again.",
+                );
+                return;
+              }
 
               window.location.reload();
             }}
